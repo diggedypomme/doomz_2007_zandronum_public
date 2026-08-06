@@ -2636,7 +2636,7 @@ void P_ProcessSideTextures(bool checktranmap, side_t *sd, sector_t *sec, mapside
 
 				for (s = 0; s < numsectors; s++)
 				{
-					if (sectors[s].tag == tag)
+					if (P_SectorHasTag(&sectors[s], tag))
 					{
 						if (!colorgood) color = sectors[s].ColorMap->Color;
 						if (!foggood) fog = sectors[s].ColorMap->Fade;
@@ -3464,14 +3464,7 @@ static void P_InitTagLists ()
 {
 	int i;
 
-	for (i=numsectors; --i>=0; )		// Initially make all slots empty.
-		sectors[i].firsttag = -1;
-	for (i=numsectors; --i>=0; )		// Proceed from last to first sector
-	{									// so that lower sectors appear first
-		int j = (unsigned) sectors[i].tag % (unsigned) numsectors;	// Hash func
-		sectors[i].nexttag = sectors[j].firsttag;	// Prepend sector to chain
-		sectors[j].firsttag = i;
-	}
+	P_InitSectorTagLists();
 
 	// killough 4/17/98: same thing, only for linedefs
 
@@ -3943,6 +3936,7 @@ void P_SetupLevel (char *lumpname, int position)
 	FCanvasTextureInfo::EmptyList ();
 	R_FreePastViewers ();
 	P_ClearUDMFKeys();
+	P_ClearSectorTags();
 
 	if (!savegamerestore)
 	{

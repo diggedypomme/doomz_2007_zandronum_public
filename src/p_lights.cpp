@@ -997,7 +997,7 @@ void EV_StopLightEffect (int tag)
 
 	while ((effect = iterator.Next()) != NULL)
 	{
-		if (effect->GetSector()->tag == tag)
+		if (P_SectorHasTag(effect->GetSector(), tag))
 		{
 			effect->Destroy();
 

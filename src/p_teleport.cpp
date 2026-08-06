@@ -267,7 +267,7 @@ static AActor *SelectTeleDest (int tid, int tag)
 		int count = 0;
 		while ( (searcher = iterator.Next ()) )
 		{
-			if (tag == 0 || searcher->Sector->tag == tag)
+			if (tag == 0 || P_SectorHasTag(searcher->Sector, tag))
 			{
 				count++;
 			}
@@ -306,7 +306,7 @@ static AActor *SelectTeleDest (int tid, int tag)
 			while (count > 0)
 			{
 				searcher = iterator.Next ();
-				if (tag == 0 || searcher->Sector->tag == tag)
+				if (tag == 0 || P_SectorHasTag(searcher->Sector, tag))
 				{
 					count--;
 				}

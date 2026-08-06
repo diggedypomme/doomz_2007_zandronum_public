@@ -159,6 +159,7 @@ Note: All <bool> fields default to false unless mentioned otherwise.
 
    sector
    {
+      moreids = <string>;             // Additional sector IDs/tags, specified as a space-separated list of integers.
       xpanningfloor = <float>;        // X texture offset of floor texture, Default = 0.0.
       ypanningfloor = <float>;        // Y texture offset of floor texture, Default = 0.0.
       xpanningceiling = <float>;      // X texture offset of ceiling texture, Default = 0.0.
@@ -357,6 +358,9 @@ Added waterzone sector property.
 
 1.22 12.04.2014
 Added transparent line property (to be folded back to core UDMF standard), and health, score, renderstyle, fillcolor, alpha, scale, scalex, scaley, pitch and roll thing properties.
+
+Zandronum backport 06.08.2026
+Added static 'moreids' support for sectors. Multiple linedef IDs and runtime tag mutation are not included.
 
 ===============================================================================
 EOF

@@ -258,6 +258,90 @@ bool CheckIfExitIsGood (AActor *self, level_info_t *info)
 // UTILITIES
 //
 
+struct FSectorTagItem
+{
+	int sector;
+	int tag;
+	int nexttag;
+};
+
+// Additional sector IDs are static map data. Keep them outside sector_t so the
+// sector layout and its savegame serialization remain unchanged.
+static TArray<FSectorTagItem> SectorMoreIDs;
+static TArray<FSectorTagItem> SectorTagItems;
+static TArray<int> SectorTagHashFirst;
+
+void P_ClearSectorTags ()
+{
+	SectorMoreIDs.Clear();
+	SectorTagItems.Clear();
+	SectorTagHashFirst.Clear();
+}
+
+void P_AddSectorTag (int sector, int tag)
+{
+	if (tag == 0)
+		return;
+
+	for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
+	{
+		if (SectorMoreIDs[i].sector == sector && SectorMoreIDs[i].tag == tag)
+			return;
+	}
+
+	FSectorTagItem item = { sector, tag, -1 };
+	SectorMoreIDs.Push(item);
+}
+
+bool P_SectorHasTag (const sector_t *sector, int tag)
+{
+	if (sector == NULL || sector < sectors || sector >= sectors + numsectors)
+		return false;
+
+	if (sector->tag == tag)
+		return true;
+
+	const int sectorIndex = int(sector - sectors);
+	for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
+	{
+		if (SectorMoreIDs[i].sector == sectorIndex && SectorMoreIDs[i].tag == tag)
+			return true;
+	}
+	return false;
+}
+
+void P_InitSectorTagLists ()
+{
+	SectorTagItems.Clear();
+	SectorTagHashFirst.Resize(numsectors);
+	for (int i = 0; i < numsectors; ++i)
+		SectorTagHashFirst[i] = -1;
+
+	// Store associations in ascending sector order. Hashing from the end below
+	// then preserves the iteration order used by the original sector tag hash.
+	for (int sector = 0; sector < numsectors; ++sector)
+	{
+		FSectorTagItem primary = { sector, sectors[sector].tag, -1 };
+		SectorTagItems.Push(primary);
+
+		for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
+		{
+			if (SectorMoreIDs[i].sector == sector &&
+				SectorMoreIDs[i].tag != sectors[sector].tag)
+			{
+				SectorTagItems.Push(SectorMoreIDs[i]);
+			}
+		}
+	}
+
+	for (int i = (int)SectorTagItems.Size() - 1; i >= 0; --i)
+	{
+		const unsigned int hash = (unsigned int)SectorTagItems[i].tag % (unsigned int)numsectors;
+		SectorTagItems[i].nexttag = SectorTagHashFirst[hash];
+		SectorTagHashFirst[hash] = i;
+	}
+}
+
 
 
 //
@@ -269,11 +353,17 @@ bool CheckIfExitIsGood (AActor *self, level_info_t *info)
 
 int P_FindSectorFromTag (int tag, int start)
 {
-	start = start >= 0 ? sectors[start].nexttag :
-		sectors[(unsigned) tag % (unsigned) numsectors].firsttag;
-	while (start >= 0 && sectors[start].tag != tag)
-		start = sectors[start].nexttag;
-	return start;
+	if (numsectors == 0 || SectorTagHashFirst.Size() != (unsigned int)numsectors)
+		return -1;
+
+	int item = SectorTagHashFirst[(unsigned int)tag % (unsigned int)numsectors];
+	while (item >= 0)
+	{
+		if (SectorTagItems[item].tag == tag && SectorTagItems[item].sector > start)
+			return SectorTagItems[item].sector;
+		item = SectorTagItems[item].nexttag;
+	}
+	return -1;
 }
 
 // killough 4/16/98: Same thing, only for linedefs
@@ -2070,7 +2160,7 @@ static void P_SpawnScrollers(void)
 		if (lines[i].special == Sector_CopyScroller)
 		{
 			// don't allow copying the scroller if the sector has the same tag as it would just duplicate it.
-			if (lines[i].args[0] != lines[i].frontsector->tag)
+			if (!P_SectorHasTag(lines[i].frontsector, lines[i].args[0]))
 			{
 				copyscrollers.Push(i);
 			}
@@ -2534,7 +2624,7 @@ DPusher::DPusher (DPusher::EPusher type, line_t *l, int magnitude, int angle,
 
 int DPusher::CheckForSectorMatch (EPusher type, int tag)
 {
-	if (m_Type == type && sectors[m_Affectee].tag == tag)
+	if (m_Type == type && P_SectorHasTag(&sectors[m_Affectee], tag))
 		return m_Affectee;
 	else
 		return -1;

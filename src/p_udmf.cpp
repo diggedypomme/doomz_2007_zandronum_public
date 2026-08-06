@@ -36,6 +36,7 @@
 #include "doomstat.h"
 #include "p_setup.h"
 #include "p_lnspec.h"
+#include "p_spec.h"
 #include "templates.h"
 #include "i_system.h"
 #include "gi.h"
@@ -1246,6 +1247,7 @@ public:
 		int lightcolor = -1;
 		int fadecolor = -1;
 		int desaturation = -1;
+		FString tagstring;
 
 		memset(sec, 0, sizeof(*sec));
 		sec->lightlevel = 160;
@@ -1392,6 +1394,12 @@ public:
 					continue;
 				}
 
+				case NAME_MoreIds:
+					// Delay parsing until the block is complete, matching the
+					// established ZDoom UDMF behaviour.
+					tagstring = CheckString(key);
+					continue;
+
 				case NAME_Lightfloorabsolute:
 					if (CheckBool(key)) sec->ChangeFlags(sector_t::floor, 0, PLANEF_ABSLIGHTING);
 					else sec->ChangeFlags(sector_t::floor, PLANEF_ABSLIGHTING, 0);
@@ -1454,6 +1462,16 @@ public:
 			if (!strnicmp("user_", key.GetChars(), 5))
 			{
 				AddUserKey(key, UDMF_Sector, index);
+			}
+		}
+
+		if (!tagstring.IsEmpty())
+		{
+			FScanner tagScanner;
+			tagScanner.OpenMem("moreids", tagstring.GetChars(), tagstring.Len());
+			while (tagScanner.CheckNumber())
+			{
+				P_AddSectorTag(index, tagScanner.Number);
 			}
 		}
 

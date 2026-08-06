@@ -238,6 +238,10 @@ inline sector_t *getNextSector (line_t *line, const sector_t *sec)
 }
 
 
+void	P_ClearSectorTags ();
+void	P_AddSectorTag (int sector, int tag);
+void	P_InitSectorTagLists ();
+bool	P_SectorHasTag (const sector_t *sector, int tag);
 int		P_FindSectorFromTag (int tag, int start);
 int		P_FindLineFromID (int id, int start);
 

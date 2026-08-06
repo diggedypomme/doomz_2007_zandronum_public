@@ -1,0 +1,43 @@
+# Local build trees and IDE output
+/build*/
+/debug/
+/release/
+/Debug/
+/Release/
+/.vs/
+/.vscode/
+*.ncb
+*.suo
+*.user
+*.orig
+*.bak
+*.ilk
+*.pdb
+*.obj
+*.exe
+
+# Generated dependency sources
+/sqlite/*.c
+/sqlite/*.h
+/sqlite/sqlite-*.tar.gz
+
+# Generated engine sources
+/src/sc_man_scanner.h
+/src/network/servercommands.cpp
+/src/network/servercommands.h
+/src/xlat/xlat_parser.c
+/src/xlat/xlat_parser.h
+/src/xlat/xlat_parser.out
+
+# Generated packages and local runtime files
+*.pk3
+*.dll
+*.log
+*.ini
+__pycache__/
+
+# Generated helper binaries/directories
+/tools/lemon/Build/
+/tools/re2c/Build/
+/tools/updaterevision/Debug/
+/tools/updaterevision/Release/
