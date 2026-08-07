@@ -661,6 +661,10 @@ FPolyObj *PO_GetPolyobj(int polyNum);
 #include "p_spec.h"
 
 bool P_AlignFlat (int linenum, int side, int fc);
+void P_SetSlope (secplane_t *plane, bool setCeil, int xyangi, int zangi,
+	fixed_t x, fixed_t y, fixed_t z);
+bool P_SetSectorVertexSlope (int tag, bool ceiling, int height1, int height2,
+    int height3);
 
 // [BB] Moved here from po_man.cpp
 class DPolyAction : public DThinker

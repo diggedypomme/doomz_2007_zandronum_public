@@ -3594,6 +3594,24 @@ FUNC(LS_Sector_SetPlaneReflection)
 	return true;
 }
 
+//===========================================================================
+//
+// Sector_SetVertexSlope (tag, flags, height1, height2, height3)
+//
+// Rebuilds a triangular sector floor or ceiling immediately from the heights
+// of its three vertices. Vertices are ordered by X, then Y, so node rebuilding
+// cannot change the argument mapping. Flag bit 0 selects the ceiling instead
+// of the floor. Flag bit 1 also applies the slope during map setup.
+//
+//===========================================================================
+FUNC(LS_Sector_SetVertexSlope)
+{
+    if (arg0 == 0 || arg1 < 0 || arg1 > 3)
+        return false;
+
+    return P_SetSectorVertexSlope(arg0, (arg1 & 1) != 0, arg2, arg3, arg4);
+}
+
 
 lnSpecFunc LineSpecials[256] =
 {
@@ -3752,7 +3770,7 @@ lnSpecFunc LineSpecials[256] =
 	/* 152 */ LS_Team_Score,
 	/* 153 */ LS_Team_GivePoints,
 	/* 154 */ LS_Teleport_NoStop,
-	/* 155 */ LS_NOP,
+    /* 155 */ LS_Sector_SetVertexSlope,
 	/* 156 */ LS_NOP,
 	/* 157 */ LS_NOP,		// SetGlobalFogParameter // in GZDoom
 	/* 158 */ LS_NOP,		// FS_Execute

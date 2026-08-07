@@ -135,6 +135,10 @@ DEFINE_SPECIAL(Thing_SpawnFacing, 139, 2, 4, 4)
 DEFINE_SPECIAL(Sector_ChangeSound, 140, 2, 2, 2)
 
 DEFINE_SPECIAL(Teleport_NoStop, 154, 2, 3, 3)
+// Experimental Zandronum extension: rebuild a triangular sector plane from
+// three corner heights at runtime.
+// Sector_SetVertexSlope(tag, flags, height1, height2, height3)
+DEFINE_SPECIAL(Sector_SetVertexSlope, 155, 5, 5, 5)
 // GZDoom/Vavoom specials 
 // Although ZDoom doesn't support them it's better to have them defined so that
 // WADs using them somewhere can at least be started without aborting due

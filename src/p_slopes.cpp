@@ -36,6 +36,8 @@
 #include "p_local.h"
 #include "cmdlib.h"
 #include "p_lnspec.h"
+#include "network.h"
+#include "sv_commands.h"
 
 //===========================================================================
 //
@@ -206,8 +208,125 @@ void P_SetSlope (secplane_t *plane, bool setCeil, int xyangi, int zangi,
 	//plane->ic = (int)(65536.f / norm[2]);
 	plane->ic = DivScale32 (1, plane->c);
 	plane->d = -TMulScale16 (plane->a, x,
-							 plane->b, y,
-							 plane->c, z);
+								 plane->b, y,
+								 plane->c, z);
+}
+
+static bool P_SetTriangleVertexSlope (sector_t *sector, bool ceiling,
+    int height1, int height2, int height3)
+{
+    vertex_t *slopeVertices[3];
+    int vertexCount = 0;
+
+    for (int lineIndex = 0; lineIndex < sector->linecount; ++lineIndex)
+    {
+        vertex_t *lineVertices[2] = {
+            sector->lines[lineIndex]->v1,
+            sector->lines[lineIndex]->v2
+        };
+
+        for (int endpoint = 0; endpoint < 2; ++endpoint)
+        {
+            int found = 0;
+            for (; found < vertexCount; ++found)
+            {
+                if (slopeVertices[found] == lineVertices[endpoint])
+                    break;
+            }
+            if (found == vertexCount)
+            {
+                if (vertexCount == 3)
+                    return false;
+                slopeVertices[vertexCount++] = lineVertices[endpoint];
+            }
+        }
+    }
+
+    if (vertexCount != 3)
+        return false;
+
+    // Keep the height argument order stable even when a node builder renumbers
+    // the map vertices: left to right, then bottom to top.
+    for (int i = 0; i < 2; ++i)
+    {
+        for (int j = i + 1; j < 3; ++j)
+        {
+            if (slopeVertices[j]->x < slopeVertices[i]->x ||
+                (slopeVertices[j]->x == slopeVertices[i]->x &&
+                 slopeVertices[j]->y < slopeVertices[i]->y))
+            {
+                vertex_t *swap = slopeVertices[i];
+                slopeVertices[i] = slopeVertices[j];
+                slopeVertices[j] = swap;
+            }
+        }
+    }
+
+    const int heights[3] = { height1, height2, height3 };
+    FVector3 points[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        points[i].X = FIXED2FLOAT(slopeVertices[i]->x);
+        points[i].Y = FIXED2FLOAT(slopeVertices[i]->y);
+        points[i].Z = (float)heights[i];
+    }
+
+    FVector3 normal = (points[1] - points[0]) ^ (points[2] - points[0]);
+    const double length = normal.Length();
+    if (length == 0)
+        return false;
+    normal /= length;
+
+    if ((!ceiling && normal.Z < 0) || (ceiling && normal.Z > 0))
+        normal = -normal;
+
+    secplane_t *plane = ceiling ? &sector->ceilingplane : &sector->floorplane;
+    plane->a = FLOAT2FIXED(normal[0]);
+    plane->b = FLOAT2FIXED(normal[1]);
+    plane->c = FLOAT2FIXED(normal[2]);
+    if (plane->c == 0)
+        return false;
+    plane->ic = DivScale32(1, plane->c);
+    const fixed_t anchorZ = heights[0] * FRACUNIT;
+    plane->d = -TMulScale16(plane->a, slopeVertices[0]->x,
+                            plane->b, slopeVertices[0]->y,
+                            plane->c, anchorZ);
+    return true;
+}
+
+bool P_SetSectorVertexSlope (int tag, bool ceiling, int height1, int height2,
+    int height3)
+{
+    if (tag == 0)
+        return false;
+
+    bool changed = false;
+    for (int secnum = -1; (secnum = P_FindSectorFromTag(tag, secnum)) >= 0;)
+    {
+        sector_t *sector = &sectors[secnum];
+        if (!P_SetTriangleVertexSlope(sector, ceiling, height1, height2, height3))
+            continue;
+
+        // Refresh actors and any 3D-floor/light lists linked to this control
+        // sector. The test activates the change while the player is off-pad.
+        P_ChangeSector(sector, false, 0, ceiling ? 1 : 0, false);
+
+        if (NETWORK_GetState() == NETSTATE_SERVER)
+        {
+            if (ceiling)
+            {
+                SERVERCOMMANDS_SetSectorCeilingPlaneSlope(secnum);
+                SERVERCOMMANDS_SetSectorCeilingPlane(secnum);
+            }
+            else
+            {
+                SERVERCOMMANDS_SetSectorFloorPlaneSlope(secnum);
+                SERVERCOMMANDS_SetSectorFloorPlane(secnum);
+            }
+        }
+        changed = true;
+    }
+    return changed;
 }
 
 
@@ -578,6 +697,12 @@ void P_SetSlopes ()
 
 	for (i = 0; i < numlines; i++)
 	{
+        if (lines[i].special == Sector_SetVertexSlope && (lines[i].args[1] & 2))
+        {
+            P_SetSectorVertexSlope(lines[i].args[0], (lines[i].args[1] & 1) != 0,
+                lines[i].args[2], lines[i].args[3], lines[i].args[4]);
+        }
+
 		if (lines[i].special == Plane_Align)
 		{
 			lines[i].special = 0;
@@ -668,4 +793,3 @@ void P_CopySlopes()
 		}
 	}
 }
-
