@@ -38,6 +38,44 @@
 #include "p_lnspec.h"
 #include "network.h"
 #include "sv_commands.h"
+#include "c_dispatch.h"
+#include "c_console.h"
+
+static FILE *VertexSlopeCaptureFile;
+static int VertexSlopeCaptureRemaining;
+static int VertexSlopeCaptureTotal;
+
+CCMD(slopecapture)
+{
+    if (VertexSlopeCaptureFile != NULL)
+    {
+        fclose(VertexSlopeCaptureFile);
+        VertexSlopeCaptureFile = NULL;
+    }
+
+    VertexSlopeCaptureFile = fopen("slope_capture.csv", "w");
+    if (VertexSlopeCaptureFile == NULL)
+    {
+        Printf("Could not create slope_capture.csv\n");
+        VertexSlopeCaptureRemaining = 0;
+        return;
+    }
+
+    int captureTics = 8;
+    if (argv.argc() > 1)
+    {
+        captureTics = atoi(argv[1]);
+        if (captureTics < 1) captureTics = 1;
+        if (captureTics > 35) captureTics = 35;
+    }
+
+    fprintf(VertexSlopeCaptureFile,
+        "call,control_sector,target_sector,target_vertex,tx,ty,target_z,"
+        "h1,h2,h3,cx1,cy1,cz1,cx2,cy2,cz2,cx3,cy3,cz3,a,b,c,d\n");
+    VertexSlopeCaptureTotal = VertexSlopeCaptureRemaining = 4608 * captureTics;
+    Printf("Capturing %d tics (%d vertex-slope updates) to slope_capture.csv\n",
+        captureTics, VertexSlopeCaptureTotal);
+}
 
 //===========================================================================
 //
@@ -213,7 +251,7 @@ void P_SetSlope (secplane_t *plane, bool setCeil, int xyangi, int zangi,
 }
 
 static bool P_SetTriangleVertexSlope (sector_t *sector, bool ceiling,
-    int height1, int height2, int height3)
+    int height1, int height2, int height3, vertex_t **capturedVertices)
 {
     vertex_t *slopeVertices[3];
     int vertexCount = 0;
@@ -291,7 +329,88 @@ static bool P_SetTriangleVertexSlope (sector_t *sector, bool ceiling,
     plane->d = -TMulScale16(plane->a, slopeVertices[0]->x,
                             plane->b, slopeVertices[0]->y,
                             plane->c, anchorZ);
+    if (capturedVertices != NULL)
+    {
+        capturedVertices[0] = slopeVertices[0];
+        capturedVertices[1] = slopeVertices[1];
+        capturedVertices[2] = slopeVertices[2];
+    }
     return true;
+}
+
+static void P_CaptureVertexSlope(sector_t *sector, bool ceiling,
+    int height1, int height2, int height3, vertex_t **controlVertices)
+{
+    if (VertexSlopeCaptureFile == NULL || VertexSlopeCaptureRemaining <= 0)
+        return;
+
+    const int call = VertexSlopeCaptureTotal - VertexSlopeCaptureRemaining;
+    secplane_t *plane = ceiling ? &sector->ceilingplane : &sector->floorplane;
+    const double controlZ[3] = {
+        FIXED2FLOAT(plane->ZatPoint(controlVertices[0])),
+        FIXED2FLOAT(plane->ZatPoint(controlVertices[1])),
+        FIXED2FLOAT(plane->ZatPoint(controlVertices[2]))
+    };
+
+    if (sector->e != NULL)
+    {
+        for (unsigned int attachedIndex = 0;
+             attachedIndex < sector->e->XFloor.attached.Size(); ++attachedIndex)
+        {
+            sector_t *target = sector->e->XFloor.attached[attachedIndex];
+            vertex_t *targetVertices[3];
+            int targetVertexCount = 0;
+            for (int lineIndex = 0; lineIndex < target->linecount; ++lineIndex)
+            {
+                vertex_t *lineVertices[2] = {
+                    target->lines[lineIndex]->v1, target->lines[lineIndex]->v2
+                };
+                for (int endpoint = 0; endpoint < 2; ++endpoint)
+                {
+                    int found = 0;
+                    for (; found < targetVertexCount; ++found)
+                        if (targetVertices[found] == lineVertices[endpoint]) break;
+                    if (found == targetVertexCount && targetVertexCount < 3)
+                        targetVertices[targetVertexCount++] = lineVertices[endpoint];
+                }
+            }
+
+            for (int vertexIndex = 0; vertexIndex < targetVertexCount; ++vertexIndex)
+            {
+                vertex_t *targetVertex = targetVertices[vertexIndex];
+                fprintf(VertexSlopeCaptureFile,
+                    "%d,%d,%d,%d,%.8f,%.8f,%.8f,%d,%d,%d,"
+                    "%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,"
+                    "%d,%d,%d,%d\n",
+                    call, sector->sectornum, target->sectornum, vertexIndex,
+                    FIXED2FLOAT(targetVertex->x), FIXED2FLOAT(targetVertex->y),
+                    FIXED2FLOAT(plane->ZatPoint(targetVertex)),
+                    height1, height2, height3,
+                    FIXED2FLOAT(controlVertices[0]->x), FIXED2FLOAT(controlVertices[0]->y), controlZ[0],
+                    FIXED2FLOAT(controlVertices[1]->x), FIXED2FLOAT(controlVertices[1]->y), controlZ[1],
+                    FIXED2FLOAT(controlVertices[2]->x), FIXED2FLOAT(controlVertices[2]->y), controlZ[2],
+                    plane->a, plane->b, plane->c, plane->d);
+            }
+        }
+    }
+
+    VertexSlopeCaptureRemaining--;
+    if (VertexSlopeCaptureRemaining == 0)
+    {
+        fclose(VertexSlopeCaptureFile);
+        VertexSlopeCaptureFile = NULL;
+        Printf("Slope capture complete: slope_capture.csv\n");
+    }
+}
+
+static void P_MarkSectorSlopeGeometryDirty (sector_t *sector)
+{
+    sector->dirty = true;
+    for (int lineIndex = 0; lineIndex < sector->linecount; ++lineIndex)
+    {
+        sector->lines[lineIndex]->v1->dirty = true;
+        sector->lines[lineIndex]->v2->dirty = true;
+    }
 }
 
 bool P_SetSectorVertexSlope (int tag, bool ceiling, int height1, int height2,
@@ -304,8 +423,30 @@ bool P_SetSectorVertexSlope (int tag, bool ceiling, int height1, int height2,
     for (int secnum = -1; (secnum = P_FindSectorFromTag(tag, secnum)) >= 0;)
     {
         sector_t *sector = &sectors[secnum];
-        if (!P_SetTriangleVertexSlope(sector, ceiling, height1, height2, height3))
+        vertex_t *controlVertices[3];
+        if (!P_SetTriangleVertexSlope(sector, ceiling, height1, height2, height3,
+                                      controlVertices))
             continue;
+
+        P_CaptureVertexSlope(sector, ceiling, height1, height2, height3,
+                             controlVertices);
+
+        // The GL flat VBO normally notices only a change to PlaneTexZ. A
+        // vertex-slope edit replaces a/b/c/d without changing PlaneTexZ, so
+        // explicitly invalidate this plane and every target using it as a
+        // 3D-floor control plane.
+        sector->vboheight[ceiling ? sector_t::ceiling : sector_t::floor] = FIXED_MIN;
+        P_MarkSectorSlopeGeometryDirty(sector);
+        if (sector->e != NULL)
+        {
+            for (unsigned int attachedIndex = 0;
+                 attachedIndex < sector->e->XFloor.attached.Size();
+                 ++attachedIndex)
+            {
+                P_MarkSectorSlopeGeometryDirty(
+                    sector->e->XFloor.attached[attachedIndex]);
+            }
+        }
 
         // Refresh actors and any 3D-floor/light lists linked to this control
         // sector. The test activates the change while the player is off-pad.

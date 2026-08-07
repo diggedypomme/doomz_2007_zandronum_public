@@ -277,7 +277,7 @@ void FFlatVertexBuffer::MapVBO()
 	{
 		glBindBuffer(GL_ARRAY_BUFFER, vbo_id);
 		map = (FFlatVertex*)glMapBufferRange(GL_ARRAY_BUFFER, 0, vbo_shadowdata.Size() * sizeof(FFlatVertex), 
-			GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT|GL_MAP_UNSYNCHRONIZED_BIT);
+			GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT);
 	}
 }
 

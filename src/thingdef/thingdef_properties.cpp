@@ -1308,6 +1308,23 @@ DEFINE_PROPERTY(gravity, F, Actor)
 
 //==========================================================================
 //
+// Actor.Buoyancy
+//
+// A value of 1.0 balances gravity when half of the actor is submerged.
+// Higher values make the actor ride higher; lower values make it sit deeper.
+// The +BUOYANT flag is required before this property affects physics.
+//
+//==========================================================================
+DEFINE_PROPERTY(buoyancy, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+
+	if (i < 0) I_Error ("Buoyancy must not be negative.");
+	defaults->Buoyancy = clamp<fixed_t> (i, 0, FRACUNIT*8);
+}
+
+//==========================================================================
+//
 //==========================================================================
 DEFINE_PROPERTY(species, S, Actor)
 {

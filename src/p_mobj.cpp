@@ -334,8 +334,18 @@ void AActor::Serialize (FArchive &arc)
 		<< PainType
 		<< DeathType;
 	}
-	arc	<< gravity
-		<< FastChaseStrafeCount
+	arc	<< gravity;
+	if (SaveVersion >= 4507)
+	{
+		arc << Buoyancy;
+	}
+	else if (arc.IsLoading())
+	{
+		// The field did not exist in older saves; restore the class's DECORATE
+		// default so +BUOYANT actors retain their intended behavior.
+		Buoyancy = GetDefault()->Buoyancy;
+	}
+	arc	<< FastChaseStrafeCount
 		<< master
 		<< smokecounter
 		<< BlockingMobj
@@ -2882,6 +2892,58 @@ void P_MonsterFallingDamage (AActor *mo)
 // P_ZMovement
 //
 
+// Apply Archimedes-style lift to opted-in actors inside a swimmable 3D
+// floor. At Buoyancy 1.0, gravity is balanced when half the actor's height is
+// submerged. Evaluating the live 3D-floor plane at the actor's XY position
+// makes the actor follow moving and sloped liquid surfaces without any
+// map-specific script.
+static bool P_Apply3DFloorBuoyancy (AActor *mo, fixed_t grav)
+{
+	if (!(mo->flags7 & MF7_BUOYANT) || mo->Buoyancy <= 0 ||
+		mo->height <= 0 || mo->Sector == NULL || mo->Sector->e == NULL)
+	{
+		return false;
+	}
+
+	fixed_t greatestOverlap = 0;
+	for (unsigned int i = 0; i < mo->Sector->e->XFloor.ffloors.Size(); ++i)
+	{
+		F3DFloor *rover = mo->Sector->e->XFloor.ffloors[i];
+		if (!(rover->flags & FF_EXISTS) || !(rover->flags & FF_SWIMMABLE) ||
+			(rover->flags & FF_SOLID))
+		{
+			continue;
+		}
+
+		const fixed_t waterBottom = rover->bottom.plane->ZatPoint(mo->x, mo->y);
+		const fixed_t waterTop = rover->top.plane->ZatPoint(mo->x, mo->y);
+		const fixed_t overlapBottom = MAX(mo->z, waterBottom);
+		const fixed_t overlapTop = MIN(mo->z + mo->height, waterTop);
+		if (overlapTop > overlapBottom)
+		{
+			greatestOverlap = MAX(greatestOverlap, overlapTop - overlapBottom);
+		}
+	}
+
+	if (greatestOverlap <= 0)
+	{
+		return false;
+	}
+
+	const fixed_t submergedFraction = FixedDiv(
+		MIN(greatestOverlap, mo->height), mo->height);
+	const fixed_t lift = FixedMul(grav,
+		FixedMul(mo->Buoyancy, submergedFraction));
+
+	// Gravity plus twice the configured lift gives neutral equilibrium at
+	// 50% submersion for Buoyancy 1.0. Vertical drag damps oscillation while
+	// retaining enough inertia for visible wave-driven bobbing.
+	mo->velz -= grav;
+	mo->velz += lift + lift;
+	mo->velz = FixedMul(mo->velz, (FRACUNIT * 7) / 8);
+	return true;
+}
+
 void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 {
 	fixed_t dist;
@@ -2913,9 +2975,10 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 	if (mo->z > mo->floorz && !(mo->flags & MF_NOGRAVITY))
 	{
 		fixed_t startvelz = mo->velz;
+		const bool buoyancyApplied = P_Apply3DFloorBuoyancy(mo, grav);
 
-		if (mo->waterlevel == 0 || (mo->player &&
-			!(mo->player->cmd.ucmd.forwardmove | mo->player->cmd.ucmd.sidemove)))
+		if (!buoyancyApplied && (mo->waterlevel == 0 || (mo->player &&
+			!(mo->player->cmd.ucmd.forwardmove | mo->player->cmd.ucmd.sidemove))))
 		{
 			// [RH] Double gravity only if running off a ledge. Coming down from
 			// an upward thrust (e.g. a jump) should not double it.
@@ -2930,7 +2993,7 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				mo->velz -= grav;
 			}
 		}
-		if (mo->player == NULL)
+		if (!buoyancyApplied && mo->player == NULL)
 		{
 			if (mo->waterlevel >= 1)
 			{
@@ -2969,7 +3032,7 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				}
 			}
 		}
-		else
+		else if (!buoyancyApplied)
 		{
 			if (mo->waterlevel > 1)
 			{

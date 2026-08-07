@@ -115,6 +115,14 @@ extern int rendered_portals;
 
 extern int vertexcount, flatvertices, flatprimitives;
 
+// BSP/angle-clipper diagnostics. These are deliberately counters rather than
+// logging: a large triangulated map can process tens of thousands of segments
+// per frame, so per-segment console output would perturb the result.
+extern int bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected;
+extern int bspdiag_subsectors, bspdiag_subsectors_map_rejected;
+extern int bspdiag_segs, bspdiag_seg_backfaces, bspdiag_seg_clip_rejected;
+extern int bspdiag_seg_no_sidedef, bspdiag_peak_clip_ranges;
+
 void ResetProfilingData();
 void CheckBench();
 

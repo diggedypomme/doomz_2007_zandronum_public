@@ -97,6 +97,7 @@ static sector_t *currentsector;
 
 static void AddLine (seg_t *seg)
 {
+	bspdiag_segs++;
 #ifdef _DEBUG
 	if (seg->linedef - lines == 38)
 	{
@@ -120,11 +121,13 @@ static void AddLine (seg_t *seg)
 	// Back side, i.e. backface culling	- read: endAngle >= startAngle!
 	if (startAngle-endAngle<ANGLE_180)  
 	{
+		bspdiag_seg_backfaces++;
 		return;
 	}
 
 	if (seg->sidedef == NULL)
 	{
+		bspdiag_seg_no_sidedef++;
 		if (!(currentsubsector->flags & SSECF_DRAWN))
 		{
 			if (clipper.SafeCheckRange(startAngle, endAngle)) 
@@ -137,6 +140,7 @@ static void AddLine (seg_t *seg)
 
 	if (!clipper.SafeCheckRange(startAngle, endAngle)) 
 	{
+		bspdiag_seg_clip_rejected++;
 		return;
 	}
 	currentsubsector->flags |= SSECF_DRAWN;
@@ -144,6 +148,7 @@ static void AddLine (seg_t *seg)
 	if (!seg->backsector)
 	{
 		clipper.SafeAddClipRange(startAngle, endAngle);
+		bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
 	}
 	else if (!(seg->sidedef->Flags & WALLF_POLYOBJ))	// Two-sided polyobjects never obstruct the view
 	{
@@ -168,6 +173,7 @@ static void AddLine (seg_t *seg)
 			if (gl_CheckClip(seg->sidedef, currentsector, backsector))
 			{
 				clipper.SafeAddClipRange(startAngle, endAngle);
+				bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
 			}
 		}
 	}
@@ -373,6 +379,7 @@ static inline void RenderThings(subsector_t * sub, sector_t * sector)
 
 static void DoSubsector(subsector_t * sub)
 {
+	bspdiag_subsectors++;
 	unsigned int i;
 	sector_t * sector;
 	sector_t * fakesector;
@@ -394,7 +401,11 @@ static void DoSubsector(subsector_t * sub)
 	if (!sector) return;
 
 	// If the mapsections differ this subsector can't possibly be visible from the current view point
-	if (!(currentmapsection[sub->mapsection>>3] & (1 << (sub->mapsection & 7)))) return;
+	if (!(currentmapsection[sub->mapsection>>3] & (1 << (sub->mapsection & 7))))
+	{
+		bspdiag_subsectors_map_rejected++;
+		return;
+	}
 
 	if (gl_drawinfo->ss_renderflags[sub-subsectors] & SSRF_SEEN)
 	{
@@ -537,6 +548,7 @@ void gl_RenderBSPNode (void *node)
 	while (!((size_t)node & 1))  // Keep going until found a subsector
 	{
 		node_t *bsp = (node_t *)node;
+		bspdiag_nodes++;
 
 		// Decide which side the view point is on.
 		int side = R_PointOnSide(viewx, viewy, bsp);
@@ -548,8 +560,10 @@ void gl_RenderBSPNode (void *node)
 		side ^= 1;
 
 		// It is not necessary to use the slower precise version here
+		bspdiag_bbox_tests++;
 		if (!clipper.CheckBox(bsp->bbox[side]))
 		{
+			bspdiag_bbox_rejected++;
 			if (!(gl_drawinfo->no_renderflags[bsp-nodes] & SSRF_SEEN))
 				return;
 		}
@@ -558,5 +572,4 @@ void gl_RenderBSPNode (void *node)
 	}
 	DoSubsector ((subsector_t *)((BYTE *)node - 1));
 }
-
 

@@ -183,8 +183,11 @@ static void P_Add3DFloor(sector_t* sec, sector_t* sec2, line_t* master, int flag
 	ffloor->alpha  = alpha;
 	ffloor->top.vindex = ffloor->bottom.vindex = -1;
 
-	// The engine cannot handle sloped translucent floors. Sorry
-	if (ffloor->top.plane->a || ffloor->top.plane->b || ffloor->bottom.plane->a || ffloor->bottom.plane->b)
+	// The software renderer cannot handle sloped translucent floors. The GL
+	// renderer can draw them and is required by the dynamic 3D-wave test.
+	if (vid_renderer == 0 &&
+		(ffloor->top.plane->a || ffloor->top.plane->b ||
+		 ffloor->bottom.plane->a || ffloor->bottom.plane->b))
 	{
 		ffloor->alpha = FRACUNIT;
 		ffloor->flags &= ~FF_ADDITIVETRANS;

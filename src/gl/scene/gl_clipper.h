@@ -131,6 +131,13 @@ public:
 	}
 
 	bool CheckBox(const fixed_t *bspcoord);
+
+	int CountRanges() const
+	{
+		int count = 0;
+		for (ClipNode *node = cliphead; node != NULL; node = node->next) count++;
+		return count;
+	}
 };
 
 

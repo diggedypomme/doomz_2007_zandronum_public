@@ -27,6 +27,10 @@ int vertexcount, flatvertices, flatprimitives;
 
 int rendered_lines,rendered_flats,rendered_sprites,render_vertexsplit,render_texsplit,rendered_decals, rendered_portals;
 int iter_dlightf, iter_dlight, draw_dlight, draw_dlightf;
+int bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected;
+int bspdiag_subsectors, bspdiag_subsectors_map_rejected;
+int bspdiag_segs, bspdiag_seg_backfaces, bspdiag_seg_clip_rejected;
+int bspdiag_seg_no_sidedef, bspdiag_peak_clip_ranges;
 
 double		gl_SecondsPerCycle = 1e-8;
 double		gl_MillisecPerCycle = 1e-5;		// 100 MHz
@@ -99,6 +103,10 @@ void ResetProfilingData()
 
 	flatvertices=flatprimitives=vertexcount=0;
 	render_texsplit=render_vertexsplit=rendered_lines=rendered_flats=rendered_sprites=rendered_decals=rendered_portals = 0;
+	bspdiag_nodes=bspdiag_bbox_tests=bspdiag_bbox_rejected=0;
+	bspdiag_subsectors=bspdiag_subsectors_map_rejected=0;
+	bspdiag_segs=bspdiag_seg_backfaces=bspdiag_seg_clip_rejected=0;
+	bspdiag_seg_no_sidedef=bspdiag_peak_clip_ranges=0;
 }
 
 //-----------------------------------------------------------------------------
@@ -154,6 +162,20 @@ ADD_STAT(renderstats)
 {
 	FString out;
 	AppendRenderStats(out);
+	return out;
+}
+
+ADD_STAT(bspdiagnostics)
+{
+	FString out;
+	out.AppendFormat("BSP nodes: %d, box tests: %d, rejected: %d\n"
+		"Subsectors reached: %d, map-section rejected: %d\n"
+		"Segments: %d, backface: %d, angle-clipped: %d, minisegs: %d\n"
+		"Peak live clip ranges: %d\n",
+		bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected,
+		bspdiag_subsectors, bspdiag_subsectors_map_rejected,
+		bspdiag_segs, bspdiag_seg_backfaces, bspdiag_seg_clip_rejected,
+		bspdiag_seg_no_sidedef, bspdiag_peak_clip_ranges);
 	return out;
 }
 
