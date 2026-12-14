@@ -82,6 +82,8 @@
 // CVARs
 //
 //==========================================================================
+CVAR(Int, dz_groundtid, 0, 0) // Reserved terrain TID, disabled by default.
+EXTERN_CVAR(Bool, gl_render_things)
 CVAR(Bool, gl_texture, true, 0)
 
 // [visdiag] Visibility diagnostics. All default off; counters are in rendered frames.
@@ -371,6 +373,17 @@ void FGLRenderer::CreateScene()
 	gl_spriteindex=0;
 	Bsp.Clock();
 	gl_RenderBSPNode (nodes + numnodes - 1);
+	// A terrain mesh spans subsectors. Its anchor can be behind the viewer.
+	// Submit the reserved group once per view outside the sector walk.
+	if (dz_groundtid > 0 && gl_render_things)
+	{
+		FActorIterator terrain(dz_groundtid);
+		while (AActor *ground = terrain.Next())
+		{
+			if (ground->Sector && ground->subsector)
+				GLRenderer->ProcessSprite(ground, ground->Sector);
+		}
+	}
 	Bsp.Unclock();
 
 	// And now the crappy hacks that have to be done to avoid rendering anomalies:

@@ -53,6 +53,7 @@
 #include "gl/scene/gl_wall.h"
 #include "gl/utility/gl_clock.h"
 
+EXTERN_CVAR(Int, dz_groundtid)
 EXTERN_CVAR(Bool, gl_render_segs)
 
 Clipper clipper;
@@ -372,7 +373,8 @@ static inline void RenderThings(subsector_t * sub, sector_t * sector)
 			// Handle all things in sector.
 			for (AActor * thing = sec->thinglist; thing; thing = thing->snext)
 			{
-				GLRenderer->ProcessSprite(thing, sector);
+				if (dz_groundtid <= 0 || thing->tid != dz_groundtid)
+					GLRenderer->ProcessSprite(thing, sector);
 			}
 		}
 		/*
