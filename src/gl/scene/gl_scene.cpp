@@ -1038,6 +1038,7 @@ void FGLRenderer::RenderView (player_t* player)
 	VisCountdown(vis_shotframe, vis_doshot);
 	VisCountdown(vis_quitframe, vis_doquit);
 	vis_log_active = vis_dolog;
+	extern int dz_tiers[6]; for(int j=0;j<6;j++) dz_tiers[j]=0;
 	vis_sprites_processed = vis_sprites_culled = 0;
 	if (vis_dolog)
 		Printf("VISFRAME viewx=%d viewy=%d viewz=%d (%.6f,%.6f) angle=%u widen=%d\n", viewx, viewy, viewz, viewx / 65536.0, viewy / 65536.0, viewangle, int(vis_widen_active));
@@ -1138,6 +1139,7 @@ void FGLRenderer::RenderView (player_t* player)
 	// [visdiag] logging, timing, screenshot and quit
 	if (vis_dolog)
 	{
+		Printf("DZTIER trees=%d,%d,%d houses=%d,%d,%d\n",dz_tiers[0],dz_tiers[1],dz_tiers[2],dz_tiers[3],dz_tiers[4],dz_tiers[5]);
 		Printf("VISSTATS nodes=%d bbox_tests=%d bbox_rejected=%d subsectors=%d segs=%d backfaces=%d clip_rejected=%d minisegs=%d sprites=%d sprites_culled=%d\n",
 			bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected, bspdiag_subsectors, bspdiag_segs,
 			bspdiag_seg_backfaces, bspdiag_seg_clip_rejected, bspdiag_seg_no_sidedef, vis_sprites_processed, vis_sprites_culled);
@@ -1161,6 +1163,7 @@ void FGLRenderer::RenderView (player_t* player)
 			vis_culled_sum += vis_sprites_culled;
 			if ((int)vis_total.size() >= vis_bench)
 			{
+				Printf("DZEND x=%d y=%d trees=%d,%d,%d houses=%d,%d,%d\n",viewx/65536,viewy/65536,dz_tiers[0],dz_tiers[1],dz_tiers[2],dz_tiers[3],dz_tiers[4],dz_tiers[5]);
 				double n = (double)vis_total.size();
 				double s1 = 0, s2 = 0, s3 = 0;
 				for (double v : vis_cpu) s1 += v;

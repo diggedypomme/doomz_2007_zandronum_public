@@ -65,6 +65,8 @@
 #include "c_console.h"
 #include "gl/scene/gl_clipper.h"
 
+CVAR(Bool, dz_worldlod, false, 0)
+int dz_tiers[6];
 CVAR(Float, vis_spritedist, 0.f, 0)	// [visdiag]
 
 CVAR(Bool, gl_usecolorblending, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
@@ -613,7 +615,34 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 		z += fz;
 	}
 	
-	modelframe = gl_FindModelFrame(RUNTIME_TYPE(thing), spritenum, thing->frame, !!(thing->flags & MF_DROPPED));
+	// World01: view-local draw substitution only. Keep authoritative actors intact.
+	int drawframe = thing->frame;
+	bool card = false;
+	if (dz_worldlod)
+	{
+		const char *name = thing->GetClass()->TypeName.GetChars();
+		if (!strncmp(name, "DW", 2))
+		{
+			double dx = (double(thing->x)-viewx)/65536., dy = (double(thing->y)-viewy)/65536.;
+			double d = dx*dx + dy*dy;
+			if (!strncmp(name,"DWTree",6) || !strncmp(name,"DWHouse",7))
+			{
+				bool tree = name[2]=='T';
+				int tier = tree ? (d>6144.*6144 ? 2 : d>2048.*2048 ? 1 : 0)
+				                : (d>5632.*5632 ? 2 : d>2304.*2304 ? 1 : 0);
+				dz_tiers[(tree?0:3)+tier]++;
+				card = tree && tier==2;
+				if (card) spritescaleX = spritescaleY = 2*FRACUNIT;
+				else drawframe = tier;
+			}
+			if (!strncmp(name,"DWCar",5)) drawframe = d>2048.*2048 ? 1 : 0;
+			if (!strncmp(name,"DWShrub",7) && d>1024.*1024) card = true;
+			if ((!strncmp(name,"DWGrass",7) && d>768.*768) ||
+			    (!strncmp(name,"DWShrub",7) && d>3072.*3072) ||
+			    (!strncmp(name,"DWProp",6) && d>2048.*2048)) return;
+		}
+	}
+	modelframe = card ? NULL : gl_FindModelFrame(RUNTIME_TYPE(thing), spritenum, drawframe, !!(thing->flags & MF_DROPPED));
 	if (!modelframe)
 	{
 		angle_t ang = R_PointToAngle(thingx, thingy);
