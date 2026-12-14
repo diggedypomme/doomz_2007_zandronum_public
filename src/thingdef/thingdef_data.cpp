@@ -253,6 +253,7 @@ static FFlagDef ActorFlags[]=
 	// [BB] Out of order ZDoom backport.
 	DEFINE_FLAG(MF7, USEKILLSCRIPTS, AActor, flags7),
 	DEFINE_FLAG(MF7, NOKILLSCRIPTS, AActor, flags7),
+	DEFINE_FLAG(MF7, IGNOREDRAWDIST, AActor, flags7),	// [visdiag]
 
 	// [BC] New DECORATE flag defines here.
 	DEFINE_FLAG(STFL, BLUETEAM, AActor, STFlags),

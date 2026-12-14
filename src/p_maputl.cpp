@@ -34,6 +34,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "p_local.h"
+#include "c_cvars.h"
 #include "p_3dmidtex.h"
 
 // State.
@@ -58,9 +59,40 @@ static AActor *RoughBlockCheck (AActor *mo, int index, void *);
 
 fixed_t P_AproxDistance (fixed_t dx, fixed_t dy)
 {
+	if (vis_widen_game_active)
+	{
+		// [visdiag] Same estimate in 64-bit, saturated (the 32-bit sum overflows once dx + dy/2 > 32767 units).
+		long long ax = dx < 0 ? -(long long)dx : dx, ay = dy < 0 ? -(long long)dy : dy;
+		long long r = (ax < ay) ? ax+ay-(ax>>1) : ax+ay-(ay>>1);
+		return r > FIXED_MAX ? FIXED_MAX : (fixed_t)r;
+	}
 	dx = abs(dx);
 	dy = abs(dy);
 	return (dx < dy) ? dx+dy-(dx>>1) : dx+dy-(dy>>1);
+}
+
+// [visdiag]
+bool vis_widen_game_active;
+CUSTOM_CVAR(Bool, vis_widen_game, false, 0)
+{
+	vis_widen_game_active = self;
+}
+
+fixed_t VisSatDelta (fixed_t to, fixed_t from)
+{
+	if (!vis_widen_game_active) return to - from;
+	long long d = (long long)to - from;
+	return d > FIXED_MAX ? FIXED_MAX : d < -FIXED_MAX ? -FIXED_MAX : (fixed_t)d;
+}
+
+fixed_t P_AproxDistance2 (const AActor *a, const AActor *b)
+{
+	if (!vis_widen_game_active) return P_AproxDistance (b->x - a->x, b->y - a->y);
+	long long ax = (long long)b->x - a->x, ay = (long long)b->y - a->y;
+	if (ax < 0) ax = -ax;
+	if (ay < 0) ay = -ay;
+	long long r = (ax < ay) ? ax+ay-(ax>>1) : ax+ay-(ay>>1);
+	return r > FIXED_MAX ? FIXED_MAX : (fixed_t)r;
 }
 
 //==========================================================================

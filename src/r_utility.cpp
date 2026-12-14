@@ -189,6 +189,16 @@ angle_t SlopeDiv (unsigned int num, unsigned den)
 
 angle_t R_PointToAngle2 (fixed_t x1, fixed_t y1, fixed_t x, fixed_t y)
 {
+	if (vis_widen_game_active)
+	{
+		// [visdiag] widen before subtracting; keep the original octant code whenever the 32-bit delta is exact
+		long long lx = (long long)x - x1, ly = (long long)y - y1;
+		if (lx != (fixed_t)lx || ly != (fixed_t)ly)
+		{
+			double a = atan2(double(ly), double(lx)) * (2147483648.0 / 3.14159265358979323846);
+			return (angle_t)(long long)floor(a + 0.5);
+		}
+	}
 	x -= x1;
 	y -= y1;
 

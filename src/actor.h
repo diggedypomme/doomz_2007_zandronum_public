@@ -355,6 +355,9 @@ enum
 	MF7_USEKILLSCRIPTS	= 0x00800000,	// [JM] Use "KILL" Script on death if not forced by GameInfo.
 	MF7_NOKILLSCRIPTS	= 0x01000000,	// [JM] No "KILL" Script on death whatsoever, even if forced by GameInfo.
 
+	// [visdiag] DoomZ: never culled by the actor draw distance (vis_spritedist). High bit to avoid future backport clashes.
+	MF7_IGNOREDRAWDIST	= 0x40000000,
+
 	// [BC] More object flags for Skulltag.
 
 	// Object can only be picked up by blue team members.

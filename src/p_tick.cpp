@@ -80,10 +80,43 @@ bool P_CheckTickerPaused ()
 //
 // P_Ticker
 //
+// [visdiag] Gameplay probe: every N tics print each monster's distance, angle and sight as the engine computes them
+// against exact 64-bit values, plus its AI state.
+#include "c_cvars.h"
+#include "r_utility.h"
+#include <math.h>
+CVAR(Int, vis_actorlog, 0, 0)
+
+static void VisActorProbe ()
+{
+	AActor *pmo = players[consoleplayer].mo;
+	if (pmo == NULL) return;
+	TThinkerIterator<AActor> it;
+	AActor *mo;
+	while ((mo = it.Next()) != NULL)
+	{
+		if (!(mo->flags & MF_COUNTKILL)) continue;
+		long long dx = (long long)pmo->x - mo->x, dy = (long long)pmo->y - mo->y;
+		double tdist = sqrt(double(dx) * double(dx) + double(dy) * double(dy)) / 65536.0;
+		fixed_t adist = P_AproxDistance(pmo->x - mo->x, pmo->y - mo->y);
+		fixed_t adist2 = P_AproxDistance2(mo, pmo);
+		angle_t eang = R_PointToAngle2(mo->x, mo->y, pmo->x, pmo->y);
+		double ta = atan2(double(dy), double(dx)) * (180.0 / 3.14159265358979323846);
+		double ea = eang * (360.0 / 4294967296.0);
+		if (ea > 180) ea -= 360;
+		bool sight = P_CheckSight(mo, pmo, SF_SEEPASTSHOOTABLELINES);
+		Printf("VISACT t=%d tid=%d pos=(%.1f,%.1f) facing=%.1f true_dist=%.1f aprox=%.1f aprox2=%.1f true_ang=%.2f eng_ang=%.2f sight=%d target=%d health=%d\n",
+			level.time, mo->tid, mo->x / 65536.0, mo->y / 65536.0, mo->angle * (360.0 / 4294967296.0),
+			tdist, adist / 65536.0, adist2 / 65536.0, ta, ea, int(sight), int(mo->target == pmo), mo->health);
+	}
+}
+
 void P_Ticker (void)
 {
 	int i;
 	ULONG	ulIdx;
+
+	if (vis_actorlog > 0 && level.time % vis_actorlog == 0) VisActorProbe ();
 
 	// [BC] Don't run this if the server is lagging.
 	if ( NETWORK_InClientMode() )

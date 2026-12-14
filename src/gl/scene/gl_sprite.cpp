@@ -63,6 +63,9 @@
 // [BB] New #includes.
 #include "gamemode.h"
 #include "c_console.h"
+#include "gl/scene/gl_clipper.h"
+
+CVAR(Float, vis_spritedist, 0.f, 0)	// [visdiag]
 
 CVAR(Bool, gl_usecolorblending, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 CVAR(Bool, gl_spritebrightfog, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
@@ -504,6 +507,19 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 	sector_t * rendersector;
 	// don't draw the thing that's used as camera (for viewshifts during quakes!)
 	if (thing==GLRenderer->mViewActor) return;
+
+	// [visdiag] Optional horizontal cull distance for actors, in map units (0 = off).
+	if (vis_spritedist > 0 && thing != NULL && !(thing->flags7 & MF7_IGNOREDRAWDIST))
+	{
+		double dx = double(thing->x) - double(viewx), dy = double(thing->y) - double(viewy);
+		double lim = double(vis_spritedist) * 65536.0;
+		if (dx*dx + dy*dy > lim*lim)
+		{
+			vis_sprites_culled++;
+			return;
+		}
+	}
+	vis_sprites_processed++;
 
 	// Don't waste time projecting sprites that are definitely not visible.
 	if (thing == NULL || thing->sprite == 0 || !thing->IsVisibleToPlayer())

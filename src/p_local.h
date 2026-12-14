@@ -232,6 +232,10 @@ struct intercept_t
 typedef bool (*traverser_t) (intercept_t *in);
 
 fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
+// [visdiag] vis_widen_game: widen actor-to-actor deltas (64-bit) and saturate distances at FIXED_MAX.
+extern bool vis_widen_game_active;
+fixed_t P_AproxDistance2 (const AActor *a, const AActor *b);	// distance from a to b
+fixed_t VisSatDelta (fixed_t to, fixed_t from);					// to - from, saturated to fixed range when widened
 
 //==========================================================================
 //

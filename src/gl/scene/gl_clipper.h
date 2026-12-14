@@ -143,10 +143,17 @@ public:
 
 extern Clipper clipper;
 
+// [visdiag] Visibility diagnostics (all off by default). See documentation in DoomZ_Benchmarks/Visibility01/documentation.
+extern bool vis_widen_active;	// vis_widen: subtract view-relative deltas in double instead of 32-bit fixed
+extern bool vis_log_active;		// true only during the single frame selected by vis_logframe
+extern int vis_sprites_processed, vis_sprites_culled;
+
 angle_t R_PointToPseudoAngle (fixed_t viewx, fixed_t viewy, fixed_t x, fixed_t y);
 
 inline angle_t R_PointToAnglePrecise (fixed_t viewx, fixed_t viewy, fixed_t x, fixed_t y)
 {
+	if (vis_widen_active)
+		return xs_RoundToUInt(atan2(double(y)-double(viewy), double(x)-double(viewx)) * (ANGLE_180/M_PI));
 	return xs_RoundToUInt(atan2(double(y-viewy), double(x-viewx)) * (ANGLE_180/M_PI));
 }
 

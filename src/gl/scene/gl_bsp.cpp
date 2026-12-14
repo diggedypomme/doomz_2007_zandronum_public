@@ -118,6 +118,18 @@ static void AddLine (seg_t *seg)
 	startAngle = seg->v2->GetClipAngle();
 	endAngle = seg->v1->GetClipAngle();
 
+	if (vis_log_active && seg->sidedef != NULL && seg->linedef != NULL)
+	{
+		// [visdiag] Log 32-bit wrapped vs widened view deltas and the cull decision for each seg.
+		Printf("VISSEG line=%d back=%d v1=(%.4f,%.4f) v2=(%.4f,%.4f) d32v1=(%d,%d) d64v1=(%lld,%lld) d32v2=(%d,%d) d64v2=(%lld,%lld) a_start=%u a_end=%u diff=%u backface=%d inrange=%d\n",
+			int(seg->linedef - lines), seg->backsector != NULL,
+			seg->v1->x / 65536.0, seg->v1->y / 65536.0, seg->v2->x / 65536.0, seg->v2->y / 65536.0,
+			int(seg->v1->x - viewx), int(seg->v1->y - viewy), (long long)seg->v1->x - viewx, (long long)seg->v1->y - viewy,
+			int(seg->v2->x - viewx), int(seg->v2->y - viewy), (long long)seg->v2->x - viewx, (long long)seg->v2->y - viewy,
+			startAngle, endAngle, startAngle - endAngle, (startAngle - endAngle) < ANGLE_180,
+			int(clipper.SafeCheckRange(startAngle, endAngle)));
+	}
+
 	// Back side, i.e. backface culling	- read: endAngle >= startAngle!
 	if (startAngle-endAngle<ANGLE_180)  
 	{
@@ -247,6 +259,13 @@ static void PolySubsector(subsector_t * sub)
 //
 //==========================================================================
 
+// [visdiag] Optionally widened node side test (render traversal only; gameplay keeps R_PointOnSide).
+static inline int VisPointOnSide(fixed_t x, fixed_t y, const node_t *node)
+{
+	if (!vis_widen_active) return R_PointOnSide(x, y, node);
+	return (double(y) - double(node->y)) * double(node->dx) + (double(node->x) - double(x)) * double(node->dy) > 0;
+}
+
 static void RenderPolyBSPNode (void *node)
 {
 	while (!((size_t)node & 1))  // Keep going until found a subsector
@@ -254,7 +273,7 @@ static void RenderPolyBSPNode (void *node)
 		node_t *bsp = (node_t *)node;
 
 		// Decide which side the view point is on.
-		int side = R_PointOnSide(viewx, viewy, bsp);
+		int side = VisPointOnSide(viewx, viewy, bsp);
 
 		// Recursively divide front space (toward the viewer).
 		RenderPolyBSPNode (bsp->children[side]);
@@ -551,7 +570,7 @@ void gl_RenderBSPNode (void *node)
 		bspdiag_nodes++;
 
 		// Decide which side the view point is on.
-		int side = R_PointOnSide(viewx, viewy, bsp);
+		int side = VisPointOnSide(viewx, viewy, bsp);
 
 		// Recursively divide front space (toward the viewer).
 		gl_RenderBSPNode (bsp->children[side]);

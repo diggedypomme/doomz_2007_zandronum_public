@@ -68,6 +68,7 @@
 #include "gl/dynlights/gl_lightbuffer.h"
 #include "gl/models/gl_models.h"
 #include "gl/scene/gl_clipper.h"
+#include "c_dispatch.h"
 #include "gl/scene/gl_drawinfo.h"
 #include "gl/scene/gl_portal.h"
 #include "gl/shaders/gl_shader.h"
@@ -82,6 +83,16 @@
 //
 //==========================================================================
 CVAR(Bool, gl_texture, true, 0)
+
+// [visdiag] Visibility diagnostics. All default off; counters are in rendered frames.
+CVAR(Bool, vis_clear, false, 0)			// clear colour buffer to magenta every frame
+CVAR(Int, vis_logframe, 0, 0)			// log seg cull data on the Nth rendered frame from now
+CVAR(Int, vis_shotframe, 0, 0)			// take a screenshot on the Nth rendered frame from now
+CVAR(String, vis_shotname, "", 0)		// screenshot file name
+CVAR(Int, vis_quitframe, 0, 0)			// quit on the Nth rendered frame from now
+CVAR(Int, vis_benchwarm, 0, 0)			// frames to skip before measuring
+CVAR(Int, vis_bench, 0, 0)				// frames to measure (glFinish each frame)
+CVAR(String, vis_benchtag, "", 0)		// label printed with bench results
 CVAR(Bool, gl_no_skyclear, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 // [BB] Don't allow this in release builds.
 CVAR(Float, gl_mask_threshold, 0.5f,CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_DEBUGONLY)
@@ -225,6 +236,12 @@ void FGLRenderer::SetViewport(GL_IRECT *bounds)
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f); 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	#else
+		if (vis_clear)
+		{
+			// [visdiag] Clear colour to magenta so undrawn (stale) pixels are obvious.
+			glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
 		glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	#endif
 
@@ -985,8 +1002,46 @@ extern char myGlBeginCharArray[4];
 int crashoutTic = 0;
 #endif
 
+#include <chrono>
+#include <vector>
+#include <algorithm>
+static std::vector<double> vis_cpu, vis_total, vis_interval;
+static std::chrono::high_resolution_clock::time_point vis_last;
+static bool vis_have_last;
+static int vis_bench_done;
+static double vis_sprites_sum, vis_culled_sum;
+
+static void VisCountdown(FIntCVar &cv, bool &fire)
+{
+	fire = false;
+	if (cv > 0)
+	{
+		if (cv == 1) fire = true;
+		cv = cv - 1;
+	}
+}
+
+static double VisPct(std::vector<double> v, double p)
+{
+	if (v.empty()) return 0;
+	std::sort(v.begin(), v.end());
+	size_t i = size_t(p * (v.size() - 1) + 0.5);
+	return v[i];
+}
+
 void FGLRenderer::RenderView (player_t* player)
 {
+	// [visdiag] frame-selected actions
+	auto vis_t0 = std::chrono::high_resolution_clock::now();
+	bool vis_dolog, vis_doshot, vis_doquit;
+	VisCountdown(vis_logframe, vis_dolog);
+	VisCountdown(vis_shotframe, vis_doshot);
+	VisCountdown(vis_quitframe, vis_doquit);
+	vis_log_active = vis_dolog;
+	vis_sprites_processed = vis_sprites_culled = 0;
+	if (vis_dolog)
+		Printf("VISFRAME viewx=%d viewy=%d viewz=%d (%.6f,%.6f) angle=%u widen=%d\n", viewx, viewy, viewz, viewx / 65536.0, viewy / 65536.0, viewangle, int(vis_widen_active));
+
 #ifdef _WIN32 // [BB] Detect some kinds of glBegin hooking.
 	// [BB] Continuously make this check, otherwise a hack could bypass the check by activating
 	// and deactivating itself at the right time interval.
@@ -1079,6 +1134,62 @@ void FGLRenderer::RenderView (player_t* player)
 	EndDrawScene(viewsector);
 
 	All.Unclock();
+
+	// [visdiag] logging, timing, screenshot and quit
+	if (vis_dolog)
+	{
+		Printf("VISSTATS nodes=%d bbox_tests=%d bbox_rejected=%d subsectors=%d segs=%d backfaces=%d clip_rejected=%d minisegs=%d sprites=%d sprites_culled=%d\n",
+			bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected, bspdiag_subsectors, bspdiag_segs,
+			bspdiag_seg_backfaces, bspdiag_seg_clip_rejected, bspdiag_seg_no_sidedef, vis_sprites_processed, vis_sprites_culled);
+		vis_log_active = false;
+	}
+	if (vis_bench > 0)
+	{
+		auto t1 = std::chrono::high_resolution_clock::now();
+		glFinish();
+		auto t2 = std::chrono::high_resolution_clock::now();
+		if (vis_benchwarm > 0)
+		{
+			vis_benchwarm = vis_benchwarm - 1;
+		}
+		else
+		{
+			vis_cpu.push_back(std::chrono::duration<double, std::milli>(t1 - vis_t0).count());
+			vis_total.push_back(std::chrono::duration<double, std::milli>(t2 - vis_t0).count());
+			if (vis_have_last) vis_interval.push_back(std::chrono::duration<double, std::milli>(vis_t0 - vis_last).count());
+			vis_sprites_sum += vis_sprites_processed;
+			vis_culled_sum += vis_sprites_culled;
+			if ((int)vis_total.size() >= vis_bench)
+			{
+				double n = (double)vis_total.size();
+				double s1 = 0, s2 = 0, s3 = 0;
+				for (double v : vis_cpu) s1 += v;
+				for (double v : vis_total) s2 += v;
+				for (double v : vis_interval) s3 += v;
+				Printf("VISBENCH tag=%s frames=%d cpu_avg=%.4f cpu_p95=%.4f render_avg=%.4f render_med=%.4f render_p95=%.4f interval_avg=%.4f interval_p95=%.4f sprites_avg=%.1f culled_avg=%.1f nodes=%d subsectors=%d segs=%d\n",
+					*vis_benchtag, (int)n, s1 / n, VisPct(vis_cpu, 0.95), s2 / n, VisPct(vis_total, 0.5), VisPct(vis_total, 0.95),
+					vis_interval.empty() ? 0 : s3 / vis_interval.size(), VisPct(vis_interval, 0.95),
+					vis_sprites_sum / n, vis_culled_sum / n, bspdiag_nodes, bspdiag_subsectors, bspdiag_segs);
+				vis_cpu.clear(); vis_total.clear(); vis_interval.clear();
+				vis_sprites_sum = vis_culled_sum = 0;
+				vis_bench = 0;
+			}
+		}
+		vis_last = vis_t0;
+		vis_have_last = true;
+	}
+	if (vis_doshot)
+	{
+		FString cmd;
+		cmd.Format("screenshot \"%s\"", *vis_shotname);
+		AddCommandString(cmd.LockBuffer());
+		cmd.UnlockBuffer();
+	}
+	if (vis_doquit)
+	{
+		static char quitcmd[] = "quit";
+		AddCommandString(quitcmd);
+	}
 }
 
 //===========================================================================

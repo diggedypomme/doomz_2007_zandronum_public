@@ -36,6 +36,16 @@
 */
 
 #include "gl/scene/gl_clipper.h"
+#include "c_cvars.h"
+
+// [visdiag]
+bool vis_widen_active;
+bool vis_log_active;
+int vis_sprites_processed, vis_sprites_culled;
+CUSTOM_CVAR(Bool, vis_widen, false, 0)
+{
+	vis_widen_active = self;
+}
 
 
 
@@ -391,8 +401,18 @@ angle_t Clipper::AngleToPseudo(angle_t ang)
 angle_t R_PointToPseudoAngle (fixed_t viewx, fixed_t viewy, fixed_t x, fixed_t y)
 {
 	// Note: float won't work here as it's less precise than the BAM values being passed as parameters
-	double vecx = double(x-viewx);
-	double vecy = double(y-viewy);
+	double vecx, vecy;
+	if (vis_widen_active)
+	{
+		// [visdiag] widen both operands before subtracting
+		vecx = double(x) - double(viewx);
+		vecy = double(y) - double(viewy);
+	}
+	else
+	{
+		vecx = double(x-viewx);
+		vecy = double(y-viewy);
+	}
 	
 	if (vecx == 0 && vecy == 0)
 	{
