@@ -1321,7 +1321,8 @@ subsector_t *P_PointInSubsector (fixed_t x, fixed_t y)
 
 	do
 	{
-		side = R_PointOnSide (x, y, node);
+		extern bool dz_widepoint_active;
+		side = dz_widepoint_active ? (double(y)-node->y)*node->dx > (double(x)-node->x)*node->dy : R_PointOnSide (x, y, node);
 		node = (node_t *)node->children[side];
 	}
 	while (!((size_t)node & 1));

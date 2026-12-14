@@ -72,6 +72,11 @@ fixed_t P_AproxDistance (fixed_t dx, fixed_t dy)
 }
 
 // [visdiag]
+bool dz_widepoint_active;
+CUSTOM_CVAR(Bool, dz_widepoint, false, 0)
+{
+	dz_widepoint_active = self;
+}
 bool vis_widen_game_active;
 CUSTOM_CVAR(Bool, vis_widen_game, false, 0)
 {
@@ -498,6 +503,8 @@ static int R_PointOnSideSlow (fixed_t x, fixed_t y, node_t *node)
 		return node->dx > 0;
 	}
 
+	if (dz_widepoint_active)
+		return (double(y)-node->y)*node->dx >= (double(x)-node->x)*node->dy;
 	dx = (x - node->x);
 	dy = (y - node->y);
 
