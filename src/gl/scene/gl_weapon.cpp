@@ -58,6 +58,7 @@
 #include "gl/textures/gl_material.h"
 
 EXTERN_CVAR (Bool, r_drawplayersprites)
+EXTERN_CVAR(Bool, dz_harvest)
 EXTERN_CVAR(Float, transsouls)
 EXTERN_CVAR (Bool, st_scale)
 EXTERN_CVAR(Int, gl_fuzztype)
@@ -362,6 +363,9 @@ void FGLRenderer::DrawPlayerSprites(sector_t * viewsector, bool hudModelStep)
 	
 	for (i=0, psp=player->psprites; i<=ps_flash; i++,psp++)
 	{
+		// Only draw the harvesting overlay during the World02 resource animation.
+		if (dz_harvest && i==ps_weapon && player->psprites[ps_flash].state &&
+			!memcmp(sprites[player->psprites[ps_flash].sprite].name,"AXEG",4)) continue;
 		// [AK] Get the psprite's interpolated position.
 		const TVector2<fixed_t> interpolatedPos = psp->HandleInterpolation(ofsx, ofsy);
 

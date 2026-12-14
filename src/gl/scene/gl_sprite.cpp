@@ -67,6 +67,9 @@
 
 CVAR(Bool, dz_worldlod, false, 0)
 int dz_tiers[6];
+int dz_rooms[3];
+CVAR(Int, dz_roommode, 0, 0)
+CVAR(Float, dz_roomdist, 1024.f, 0)
 CVAR(Float, vis_spritedist, 0.f, 0)	// [visdiag]
 
 CVAR(Bool, gl_usecolorblending, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
@@ -634,6 +637,26 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 				card = tree && tier==2;
 				if (card) spritescaleX = spritescaleY = 2*FRACUNIT;
 				else drawframe = tier;
+			}
+			// DWRoom origin is the footprint centre. Local door faces -Y.
+			// Args: half width, half depth, half door width, nearest furniture setback, half furnishing width.
+			if (dz_roommode && !strncmp(name,"DWRoom",6))
+			{
+				double a = double(thing->angle) * (3.141592653589793/2147483648.);
+				double u=fabs(dx*cos(a)+dy*sin(a)), v=dx*sin(a)-dy*cos(a);
+				double w=thing->args[0], h=thing->args[1], door=thing->args[2];
+				double ex=u>w ? u-w : 0., ey=fabs(v)>h ? fabs(v)-h : 0.;
+				bool inside = ex==0 && ey==0;
+				bool hide = dz_roommode>=2 && ex*ex+ey*ey > double(dz_roomdist)*dz_roomdist;
+				if (dz_roommode>=3 && !inside)
+				{
+					// Project a conservative cone from the closest furniture corners through the jambs.
+					double front=-v-h, inset=thing->args[3];
+					hide |= front<0 || door<=0 || (u-door)*inset > front*(door+thing->args[4]);
+				}
+				if (hide) { ++dz_rooms[2]; return; }
+				drawframe = dz_roommode>=4 && !inside ? 1 : 0;
+				++dz_rooms[drawframe];
 			}
 			if (!strncmp(name,"DWCar",5)) drawframe = d>2048.*2048 ? 1 : 0;
 			if (!strncmp(name,"DWShrub",7) && d>1024.*1024) card = true;

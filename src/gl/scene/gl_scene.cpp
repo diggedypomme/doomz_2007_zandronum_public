@@ -1051,6 +1051,7 @@ void FGLRenderer::RenderView (player_t* player)
 	VisCountdown(vis_shotframe, vis_doshot);
 	VisCountdown(vis_quitframe, vis_doquit);
 	vis_log_active = vis_dolog;
+	extern int dz_rooms[3]; for(int i=0;i<3;i++) dz_rooms[i]=0;
 	extern int dz_tiers[6]; for(int j=0;j<6;j++) dz_tiers[j]=0;
 	vis_sprites_processed = vis_sprites_culled = 0;
 	if (vis_dolog)
@@ -1152,6 +1153,7 @@ void FGLRenderer::RenderView (player_t* player)
 	// [visdiag] logging, timing, screenshot and quit
 	if (vis_dolog)
 	{
+		Printf("DZROOM full=%d reduced=%d hidden=%d\n",dz_rooms[0],dz_rooms[1],dz_rooms[2]);
 		Printf("DZTIER trees=%d,%d,%d houses=%d,%d,%d\n",dz_tiers[0],dz_tiers[1],dz_tiers[2],dz_tiers[3],dz_tiers[4],dz_tiers[5]);
 		Printf("VISSTATS nodes=%d bbox_tests=%d bbox_rejected=%d subsectors=%d segs=%d backfaces=%d clip_rejected=%d minisegs=%d sprites=%d sprites_culled=%d\n",
 			bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected, bspdiag_subsectors, bspdiag_segs,

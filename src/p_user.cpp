@@ -89,6 +89,7 @@ CVAR (Bool, cl_noprediction, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 // [Nash] FOV cvar setting
 // [AK] Don't sync FOV to other clients.
+CVAR(Bool, dz_choptest, false, 0)
 CUSTOM_CVAR(Float, fov, 90.f, CVAR_ARCHIVE | CVAR_USERINFO | CVAR_UNSYNCED_USERINFO | CVAR_NOINITCALL)
 {
 	player_t *p = &players[consoleplayer];
@@ -4142,7 +4143,9 @@ void P_PlayerThink (player_t *player)
 			}
 		}
 		// check for use
-		if (cmd->ucmd.buttons & BT_USE)
+		if ((cmd->ucmd.buttons & BT_USE) ||
+			(dz_choptest && NETWORK_GetState()==NETSTATE_SINGLE &&
+			 (level.time==25 || level.time==49 || level.time==73 || level.time==97)))
 		{
 			if (!player->usedown)
 			{

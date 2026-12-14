@@ -38,6 +38,8 @@
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "p_trace.h"
+#include "p_pspr.h"
+#include "g_shared/a_pickups.h"
 #include "p_3dmidtex.h"
 
 #include "s_sound.h"
@@ -5359,6 +5361,37 @@ bool P_TalkFacing(AActor *player)
 //
 //==========================================================================
 
+CVAR(Bool, dz_harvest, false, 0)
+// Optional single-player resource interaction. The ordinary Use trace resolves occlusion.
+static bool DWUseTree(AActor *user, AActor *tree)
+{
+	if (!dz_harvest || !user->player || NETWORK_GetState()!=NETSTATE_SINGLE ||
+		strncmp(tree->GetClass()->TypeName.GetChars(),"DWTree",6)) return false;
+	if (abs(double(tree->z)-user->z)>48.*FRACUNIT) return false;
+	FState *anim=tree->FindState(FName("DWChop"));
+	const PClass *wood=PClass::FindClass("DWTimber");
+	const PClass *stump=PClass::FindClass("DWPropstump");
+	if (!anim || !wood || !stump || !wood->IsDescendantOf(RUNTIME_CLASS(AInventory))) return false;
+	if (level.time < tree->special2) return true;
+	tree->special2=level.time+16;
+	P_SetPsprite(user->player,ps_flash,anim);
+	if (++tree->special1<3)
+	{
+		S_Sound(tree,CHAN_BODY,"world/chop",1,ATTN_NORM);
+		Printf("Chopping wood %d/3\n",tree->special1);
+		return true;
+	}
+	AActor *base=Spawn(stump,tree->x,tree->y,tree->z,NO_REPLACE);
+	if (!base) { tree->special1=2; return true; }
+	base->angle=tree->angle;
+	tree->Destroy();
+	S_Sound(base,CHAN_BODY,"world/fall",1,ATTN_NORM);
+	user->GiveInventoryType(wood);
+	AInventory *inv=user->FindInventory(wood);
+	Printf("Timber collected. Total %d\n",inv ? inv->Amount : 0);
+	return true;
+}
+
 bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline)
 {
 	FPathTraverse it(usething->x, usething->y, endx, endy, PT_ADDLINES | PT_ADDTHINGS);
@@ -5373,6 +5406,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 				continue;
 			// Check thing
 
+			if (DWUseTree(usething, in->d.thing)) return true;
 			// Check for puzzle item use or USESPECIAL flag
 			// Extended to use the same activationtype mechanism as BUMPSPECIAL does
 			if (in->d.thing->flags5 & MF5_USESPECIAL || in->d.thing->special == UsePuzzleItem)
