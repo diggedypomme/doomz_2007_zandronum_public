@@ -1179,6 +1179,12 @@ public:
 	// [RH] Used to interpolate the view to get >35 FPS
 	fixed_t PrevX, PrevY, PrevZ;
 	angle_t PrevAngle;
+	// [DoomZ vehicle view] Client-only: the drawn pose just before a server
+	// correction arrived this gametic, so AActor::Tick can interpolate across
+	// it instead of snapping (cl_dz_netsmooth). Not serialized.
+	fixed_t dzNetPrevX, dzNetPrevY, dzNetPrevZ;
+	angle_t dzNetPrevAngle;
+	int dzNetPosTic, dzNetAngleTic;
 
 	// [BB] Last tic in which the server sent a xyz-position / movedir update about this actor to the clients.
 	int	lastNetXUpdateTic, lastNetYUpdateTic, lastNetZUpdateTic, lastNetVelXUpdateTic, lastNetVelYUpdateTic, lastNetVelZUpdateTic, lastNetMovedirUpdateTic;

@@ -56,6 +56,7 @@
 #include "gl/scene/gl_clipper.h"
 #include "gl/scene/gl_drawinfo.h"
 #include "gl/scene/gl_portal.h"
+#include "gl/scene/gl_vehicleview.h"
 #include "gl/shaders/gl_shader.h"
 #include "gl/textures/gl_material.h"
 #include "gl/utility/gl_clock.h"
@@ -599,6 +600,53 @@ void GLPortal::RestoreMapSection()
 //
 //-----------------------------------------------------------------------------
 static int skyboxrecursion=0;
+
+// [DoomZ vehicle view] ---------------------------------------------------------
+DZVehicleViewPass dz_vvpass;
+int dz_vv_scenes, dz_vv_skypasses, dz_vv_vpasses, dz_vv_hidden;
+CVAR(Bool, dz_vehicleview, true, 0)	// honour VehicleViewpoint bindings
+CVAR(Bool, vv_log, false, 0)		// print one line per skybox pass
+
+static const PClass *DZ_VehicleViewpointClass()
+{
+	static const PClass *cls;
+	static bool looked;
+	if (!looked)
+	{
+		cls = PClass::FindClass("VehicleViewpoint");
+		looked = true;
+	}
+	return cls;
+}
+
+// Resolve the live vehicle for a binding. Destroyed actors are skipped, so a
+// removed car yields NULL instead of a dangling view. Duplicate TIDs are
+// reported once per binding because the first match would be arbitrary.
+static AActor *DZ_ResolveVehicle(AActor *origin)
+{
+	int tid = origin->args[0];
+	if (tid == 0) return NULL;
+	FActorIterator it(tid);
+	AActor *a, *found = NULL;
+	int count = 0;
+	while ((a = it.Next()) != NULL)
+	{
+		if (a == origin || (a->ObjectFlags & OF_EuthanizeMe)) continue;
+		if (found == NULL) found = a;
+		count++;
+	}
+	static int warnedTid;
+	if (count > 1 && warnedTid != tid)
+	{
+		Printf("VVWARN vehicle tid %d is shared by %d actors; window uses the first\n", tid, count);
+		warnedTid = tid;
+	}
+	return found;
+}
+
+static inline double DZ_AngleRad(angle_t a) { return a * (M_PI / 2147483648.0); }
+static inline double DZ_AngleDeg(angle_t a) { return a * (180.0 / 2147483648.0); }
+
 void GLSkyboxPortal::DrawContents()
 {
 	int old_pm=PlaneMirrorMode;
@@ -609,6 +657,20 @@ void GLSkyboxPortal::DrawContents()
 		ClearScreen();
 		return;
 	}
+
+	// [DoomZ vehicle view] A VehicleViewpoint bound to a vehicle TID draws the
+	// world from that vehicle's interpolated pose. A binding whose vehicle is
+	// gone clears the window instead of showing a stale or wrong car.
+	const PClass *vvclass = DZ_VehicleViewpointClass();
+	const bool vbound = dz_vehicleview && vvclass != NULL && origin->IsKindOf(vvclass) && origin->args[0] != 0;
+	AActor *vehicle = vbound ? DZ_ResolveVehicle(origin) : NULL;
+	if (vbound && vehicle == NULL)
+	{
+		if (vv_log) Printf("VVMISS f=%d tic=%d vp=%d veh=%d\n", gl_frameCount, gametic, origin->tid, origin->args[0]);
+		ClearScreen();
+		return;
+	}
+	dz_vv_skypasses++;
 
 	skyboxrecursion++;
 	origin->flags|=MF_JUSTHIT;
@@ -621,17 +683,100 @@ void GLSkyboxPortal::DrawContents()
 	// [AK] Don't interpolate the skybox if the game is supposed to be paused
 	// but the console is still interpolated. Otherwise, it will appear jittery.
 	const fixed_t ticFracToUse = C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac;
-	viewx = origin->PrevX + FixedMul(ticFracToUse, origin->x - origin->PrevX);
-	viewy = origin->PrevY + FixedMul(ticFracToUse, origin->y - origin->PrevY);
-	viewz = origin->PrevZ + FixedMul(ticFracToUse, origin->z - origin->PrevZ);
-	viewangle += origin->PrevAngle + FixedMul(ticFracToUse, origin->angle - origin->PrevAngle);
+	const fixed_t cabinx = viewx, cabiny = viewy, cabinz = viewz;
+	const angle_t cabinangle = viewangle;
+	const DZVehicleViewPass savedpass = dz_vvpass;
+	fixed_t vx = 0, vy = 0, vz = 0;
+	angle_t vang = 0;
+	double lx = 0, ly = 0, lz = 0;
+	sector_t *eyesector;
+
+	if (vehicle != NULL)
+	{
+		// Sample the same interpolated pose the renderer uses for the car.
+		vx = vehicle->PrevX + FixedMul(ticFracToUse, vehicle->x - vehicle->PrevX);
+		vy = vehicle->PrevY + FixedMul(ticFracToUse, vehicle->y - vehicle->PrevY);
+		vz = vehicle->PrevZ + FixedMul(ticFracToUse, vehicle->z - vehicle->PrevZ);
+		vang = vehicle->PrevAngle + FixedMul(ticFracToUse, int(vehicle->angle - vehicle->PrevAngle));
+
+		// The viewer's eye relative to the cabin anchor, in cabin axes. This is
+		// the only seat offset: the cabin pass already placed this viewer.
+		const int flags = origin->args[3];
+		const double scale = origin->args[4] > 0 ? origin->args[4] / 100.0 : 1.0;
+		if (!(flags & VVF_CENTRE))
+		{
+			const double dx = (double(cabinx) - origin->x) / 65536.0, dy = (double(cabiny) - origin->y) / 65536.0;
+			const double ca = DZ_AngleRad(origin->angle);
+			lx = (dx * cos(ca) + dy * sin(ca)) * scale;
+			ly = (dy * cos(ca) - dx * sin(ca)) * scale;
+			lz = (double(cabinz) - origin->z) / 65536.0;
+		}
+		lz += origin->args[2];
+
+		const double va = DZ_AngleRad(vang);
+		viewx = vx + FLOAT2FIXED(lx * cos(va) - ly * sin(va));
+		viewy = vy + FLOAT2FIXED(lx * sin(va) + ly * cos(va));
+		viewz = vz + FLOAT2FIXED(lz);
+		// Vehicle heading and the viewer's own look are combined exactly once.
+		viewangle = cabinangle - origin->angle + vang;
+
+		dz_vvpass.excludeActor = (flags & VVF_SHOWOWN) ? NULL : vehicle;
+		dz_vvpass.excludeGroup = (flags & VVF_SHOWOWN) ? 0 : origin->args[1];
+		dz_vvpass.vehicle = vehicle;
+		dz_vv_vpasses++;
+
+		// Clamp against the sector under the eye, not under the anchor or car.
+		eyesector = R_PointInSubsector(viewx, viewy)->sector;
+	}
+	else
+	{
+		viewx = origin->PrevX + FixedMul(ticFracToUse, origin->x - origin->PrevX);
+		viewy = origin->PrevY + FixedMul(ticFracToUse, origin->y - origin->PrevY);
+		viewz = origin->PrevZ + FixedMul(ticFracToUse, origin->z - origin->PrevZ);
+		viewangle += origin->PrevAngle + FixedMul(ticFracToUse, origin->angle - origin->PrevAngle);
+		// An ordinary skybox nested inside a vehicle pass gets its own state.
+		dz_vvpass.excludeActor = NULL;
+		dz_vvpass.excludeGroup = 0;
+		dz_vvpass.vehicle = NULL;
+		eyesector = origin->Sector;
+	}
 
 	// Don't let the viewpoint be too close to a floor or ceiling!
-	fixed_t floorh = origin->Sector->floorplane.ZatPoint(origin->x, origin->y);
-	fixed_t ceilh = origin->Sector->ceilingplane.ZatPoint(origin->x, origin->y);
+	const fixed_t clampx = vehicle != NULL ? viewx : origin->x;
+	const fixed_t clampy = vehicle != NULL ? viewy : origin->y;
+	fixed_t floorh = eyesector->floorplane.ZatPoint(clampx, clampy);
+	fixed_t ceilh = eyesector->ceilingplane.ZatPoint(clampx, clampy);
 	if (viewz<floorh+4*FRACUNIT) viewz=floorh+4*FRACUNIT;
 	if (viewz>ceilh-4*FRACUNIT) viewz=ceilh-4*FRACUNIT;
 
+	if (vv_log)
+	{
+		// Legacy passes report the car named by arg 0 (if any) for comparison.
+		AActor *car = vehicle;
+		if (car == NULL && origin->args[0] != 0)
+		{
+			FActorIterator it(origin->args[0]);
+			car = it.Next();
+		}
+		fixed_t cx = 0, cy = 0, cz = 0;
+		angle_t ca = 0, rawa = 0;
+		if (car != NULL)
+		{
+			cx = car->PrevX + FixedMul(ticFracToUse, car->x - car->PrevX);
+			cy = car->PrevY + FixedMul(ticFracToUse, car->y - car->PrevY);
+			cz = car->PrevZ + FixedMul(ticFracToUse, car->z - car->PrevZ);
+			ca = car->PrevAngle + FixedMul(ticFracToUse, int(car->angle - car->PrevAngle));
+			rawa = car->angle;
+		}
+		Printf("VVPASS f=%d tic=%d frac=%.4f depth=%d mode=%s vp=%d veh=%d car=(%.3f,%.3f,%.3f) cang=%.4f craw=%.4f "
+			"cabin=(%.3f,%.3f,%.3f) look=%.4f local=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) eang=%.4f sec=%d hide=%d,%d\n",
+			gl_frameCount, gametic, ticFracToUse / 65536.0, skyboxrecursion, vehicle != NULL ? "veh" : "sky",
+			origin->tid, car != NULL ? car->tid : 0,
+			cx / 65536.0, cy / 65536.0, cz / 65536.0, DZ_AngleDeg(ca), DZ_AngleDeg(rawa),
+			cabinx / 65536.0, cabiny / 65536.0, cabinz / 65536.0, DZ_AngleDeg(cabinangle - origin->angle),
+			lx, ly, lz, viewx / 65536.0, viewy / 65536.0, viewz / 65536.0, DZ_AngleDeg(viewangle),
+			int(eyesector - sectors), dz_vvpass.excludeActor != NULL ? dz_vvpass.excludeActor->tid : 0, dz_vvpass.excludeGroup);
+	}
 
 	GLRenderer->mViewActor = origin;
 
@@ -654,6 +799,7 @@ void GLSkyboxPortal::DrawContents()
 
 	PlaneMirrorMode=old_pm;
 	extralight = saved_extralight;
+	dz_vvpass = savedpass;
 
 	RestoreMapSection();
 }

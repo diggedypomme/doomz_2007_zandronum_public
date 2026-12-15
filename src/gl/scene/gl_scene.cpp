@@ -71,6 +71,8 @@
 #include "c_dispatch.h"
 #include "gl/scene/gl_drawinfo.h"
 #include "gl/scene/gl_portal.h"
+#include "gl/scene/gl_vehicleview.h"
+#include "c_console.h"
 #include "gl/shaders/gl_shader.h"
 #include "gl/textures/gl_material.h"
 #include "gl/utility/gl_clock.h"
@@ -643,6 +645,7 @@ void FGLRenderer::DrawScene(bool toscreen)
 {
 	static int recursion=0;
 
+	dz_vv_scenes++;	// [DoomZ vehicle view] count every world draw
 	CreateScene();
 	GLRenderer->mCurrentPortal = NULL;	// this must be reset before any portal recursion takes place.
 
@@ -1023,6 +1026,87 @@ static std::chrono::high_resolution_clock::time_point vis_last;
 static bool vis_have_last;
 static int vis_bench_done;
 static double vis_sprites_sum, vis_culled_sum;
+static double vv_scenes_sum, vv_vpasses_sum, vv_hidden_sum;
+
+// [DoomZ vehicle view] Frame log and timed screenshots for vehicle runs.
+EXTERN_CVAR(Bool, vv_log)
+CVAR(String, vv_shots, "", 0)		// space separated level.time tics to capture
+CVAR(String, vv_shotprefix, "vv", 0)	// screenshot path prefix (no extension)
+static FString vv_shots_parsed;
+static TArray<int> vv_shot_tics;
+static unsigned vv_shot_next;
+static int vv_shot_level = -1;
+
+// [DoomZ vehicle view] Timing over a fixed level-time window, so variants with
+// different frame rates are measured over the same scripted motion.
+CVAR(Int, vv_benchfrom, 0, 0)
+CVAR(Int, vv_benchto, 0, 0)
+CVAR(String, vv_benchtag, "", 0)
+static std::vector<double> vvb_render, vvb_cpu, vvb_interval;
+static std::chrono::high_resolution_clock::time_point vvb_last;
+static bool vvb_have_last;
+static double vvb_scenes, vvb_vpasses, vvb_sprites, vvb_hidden;
+
+static double VisPct(std::vector<double> v, double p);
+static void VVBenchFrame(std::chrono::high_resolution_clock::time_point t0)
+{
+	if (vv_benchto <= 0 || level.time < vv_benchfrom) return;
+	if (level.time < vv_benchto)
+	{
+		auto t1 = std::chrono::high_resolution_clock::now();
+		glFinish();
+		auto t2 = std::chrono::high_resolution_clock::now();
+		vvb_cpu.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+		vvb_render.push_back(std::chrono::duration<double, std::milli>(t2 - t0).count());
+		if (vvb_have_last) vvb_interval.push_back(std::chrono::duration<double, std::milli>(t0 - vvb_last).count());
+		vvb_last = t0;
+		vvb_have_last = true;
+		vvb_scenes += dz_vv_scenes; vvb_vpasses += dz_vv_vpasses; vvb_sprites += vis_sprites_processed; vvb_hidden += dz_vv_hidden;
+		return;
+	}
+	double n = vvb_render.empty() ? 1 : (double)vvb_render.size();
+	double sum = 0;
+	for (double v : vvb_render) sum += v;
+	Printf("VVTIMING tag=%s from=%d to=%d frames=%d fps=%.1f render_avg=%.4f render_med=%.4f render_p95=%.4f render_p99=%.4f render_max=%.4f "
+		"cpu_med=%.4f interval_med=%.4f interval_p95=%.4f interval_p99=%.4f interval_max=%.4f scenes_avg=%.3f vpasses_avg=%.3f hidden_avg=%.3f sprites_avg=%.1f\n",
+		*vv_benchtag, *vv_benchfrom, *vv_benchto, (int)vvb_render.size(), vvb_render.size() / ((vv_benchto - vv_benchfrom) / 35.0),
+		sum / n, VisPct(vvb_render, 0.5), VisPct(vvb_render, 0.95), VisPct(vvb_render, 0.99), VisPct(vvb_render, 1.0),
+		VisPct(vvb_cpu, 0.5), VisPct(vvb_interval, 0.5), VisPct(vvb_interval, 0.95), VisPct(vvb_interval, 0.99), VisPct(vvb_interval, 1.0),
+		vvb_scenes / n, vvb_vpasses / n, vvb_hidden / n, vvb_sprites / n);
+	vvb_render.clear(); vvb_cpu.clear(); vvb_interval.clear();
+	vvb_have_last = false;
+	vvb_scenes = vvb_vpasses = vvb_sprites = vvb_hidden = 0;
+	vv_benchto = 0;
+}
+
+static void VVShots()
+{
+	if (strcmp(vv_shots_parsed, *vv_shots) != 0 || vv_shot_level > level.time)
+	{
+		vv_shots_parsed = *vv_shots;
+		vv_shot_tics.Clear();
+		vv_shot_next = 0;
+		const char *p = *vv_shots;
+		while (*p)
+		{
+			char *end;
+			long t = strtol(p, &end, 10);
+			if (end == p) { p++; continue; }
+			vv_shot_tics.Push(int(t));
+			p = end;
+		}
+	}
+	vv_shot_level = level.time;
+	if (vv_shot_next < vv_shot_tics.Size() && level.time >= vv_shot_tics[vv_shot_next])
+	{
+		FString cmd;
+		cmd.Format("screenshot \"%s_%05d.png\"", *vv_shotprefix, vv_shot_tics[vv_shot_next]);
+		AddCommandString(cmd.LockBuffer());
+		cmd.UnlockBuffer();
+		Printf("VVSHOT tic=%d level=%d file=%s_%05d.png\n", gametic, level.time, *vv_shotprefix, vv_shot_tics[vv_shot_next]);
+		vv_shot_next++;
+	}
+}
 
 static void VisCountdown(FIntCVar &cv, bool &fire)
 {
@@ -1054,6 +1138,7 @@ void FGLRenderer::RenderView (player_t* player)
 	extern int dz_rooms[3]; for(int i=0;i<3;i++) dz_rooms[i]=0;
 	extern int dz_tiers[6]; for(int j=0;j<6;j++) dz_tiers[j]=0;
 	vis_sprites_processed = vis_sprites_culled = 0;
+	dz_vv_scenes = dz_vv_skypasses = dz_vv_vpasses = dz_vv_hidden = 0;
 	if (vis_dolog)
 		Printf("VISFRAME viewx=%d viewy=%d viewz=%d (%.6f,%.6f) angle=%u widen=%d\n", viewx, viewy, viewz, viewx / 65536.0, viewy / 65536.0, viewangle, int(vis_widen_active));
 
@@ -1176,6 +1261,9 @@ void FGLRenderer::RenderView (player_t* player)
 			if (vis_have_last) vis_interval.push_back(std::chrono::duration<double, std::milli>(vis_t0 - vis_last).count());
 			vis_sprites_sum += vis_sprites_processed;
 			vis_culled_sum += vis_sprites_culled;
+			vv_scenes_sum += dz_vv_scenes;
+			vv_vpasses_sum += dz_vv_vpasses;
+			vv_hidden_sum += dz_vv_hidden;
 			if ((int)vis_total.size() >= vis_bench)
 			{
 				Printf("DZEND x=%d y=%d trees=%d,%d,%d houses=%d,%d,%d\n",viewx/65536,viewy/65536,dz_tiers[0],dz_tiers[1],dz_tiers[2],dz_tiers[3],dz_tiers[4],dz_tiers[5]);
@@ -1188,6 +1276,11 @@ void FGLRenderer::RenderView (player_t* player)
 					*vis_benchtag, (int)n, s1 / n, VisPct(vis_cpu, 0.95), s2 / n, VisPct(vis_total, 0.5), VisPct(vis_total, 0.95),
 					vis_interval.empty() ? 0 : s3 / vis_interval.size(), VisPct(vis_interval, 0.95),
 					vis_sprites_sum / n, vis_culled_sum / n, bspdiag_nodes, bspdiag_subsectors, bspdiag_segs);
+				Printf("VVBENCH tag=%s frames=%d render_med=%.4f render_p95=%.4f render_p99=%.4f interval_med=%.4f interval_p95=%.4f interval_p99=%.4f cpu_med=%.4f scenes_avg=%.3f vpasses_avg=%.3f hidden_avg=%.3f sprites_avg=%.1f\n",
+					*vis_benchtag, (int)n, VisPct(vis_total, 0.5), VisPct(vis_total, 0.95), VisPct(vis_total, 0.99),
+					VisPct(vis_interval, 0.5), VisPct(vis_interval, 0.95), VisPct(vis_interval, 0.99), VisPct(vis_cpu, 0.5),
+					vv_scenes_sum / n, vv_vpasses_sum / n, vv_hidden_sum / n, vis_sprites_sum / n);
+				vv_scenes_sum = vv_vpasses_sum = vv_hidden_sum = 0;
 				vis_cpu.clear(); vis_total.clear(); vis_interval.clear();
 				vis_sprites_sum = vis_culled_sum = 0;
 				vis_bench = 0;
@@ -1196,6 +1289,16 @@ void FGLRenderer::RenderView (player_t* player)
 		vis_last = vis_t0;
 		vis_have_last = true;
 	}
+	if (vv_log)
+	{
+		Printf("VVFRAME f=%d tic=%d level=%d frac=%.4f view=(%.3f,%.3f,%.3f) ang=%.4f scenes=%d skypasses=%d vpasses=%d hidden=%d sprites=%d trees=%d,%d,%d ms=%.4f\n",
+			gl_frameCount, gametic, level.time, (C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac) / 65536.0,
+			viewx / 65536.0, viewy / 65536.0, viewz / 65536.0, viewangle * (180.0 / 2147483648.0),
+			dz_vv_scenes, dz_vv_skypasses, dz_vv_vpasses, dz_vv_hidden, vis_sprites_processed, dz_tiers[0], dz_tiers[1], dz_tiers[2],
+			std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - vis_t0).count());
+	}
+	if (*vv_shots) VVShots();
+	VVBenchFrame(vis_t0);
 	if (vis_doshot)
 	{
 		FString cmd;

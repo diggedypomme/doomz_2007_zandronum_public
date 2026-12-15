@@ -72,6 +72,7 @@ CVAR(Bool, gl_interpolate_model_frames, true, CVAR_ARCHIVE)
 CVAR(Bool, gl_light_models, true, CVAR_ARCHIVE)
 // [BB] Allow the user disable the use of any kind of models.
 CVAR(Bool, gl_use_models, true, CVAR_ARCHIVE)
+CVAR(Bool, dz_modelyawinterp, false, 0)	// [DoomZ vehicle view] interpolate model yaw between tics
 EXTERN_CVAR(Int, gl_fogmode)
 EXTERN_CVAR(Bool, gl_dynlight_shader)
 
@@ -794,6 +795,13 @@ void gl_RenderModel(GLSprite * spr, int cm)
 	float roll = 0;
 	float rotateOffset = 0;
 	float angle = ANGLE_TO_FLOAT(spr->actor->angle);
+	// [DoomZ vehicle view] Optionally interpolate model yaw like position, so a
+	// turning vehicle and a camera derived from it agree within a tic.
+	if (dz_modelyawinterp)
+	{
+		const fixed_t frac = C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac;
+		angle = ANGLE_TO_FLOAT(angle_t(spr->actor->PrevAngle + FixedMul(frac, int(spr->actor->angle - spr->actor->PrevAngle))));
+	}
 
 	// [BB] Workaround for the missing pitch information.
 	if ( (smf->flags & MDL_PITCHFROMMOMENTUM) )

@@ -64,6 +64,7 @@
 #include "gamemode.h"
 #include "c_console.h"
 #include "gl/scene/gl_clipper.h"
+#include "gl/scene/gl_vehicleview.h"
 
 CVAR(Bool, dz_worldlod, false, 0)
 int dz_tiers[6];
@@ -512,6 +513,15 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 	sector_t * rendersector;
 	// don't draw the thing that's used as camera (for viewshifts during quakes!)
 	if (thing==GLRenderer->mViewActor) return;
+
+	// [DoomZ vehicle view] Hide only the owning vehicle and its attached group,
+	// only inside that vehicle's own window pass.
+	if ((dz_vvpass.excludeActor != NULL && thing == dz_vvpass.excludeActor) ||
+		(dz_vvpass.excludeGroup != 0 && thing != NULL && thing->tid == dz_vvpass.excludeGroup))
+	{
+		dz_vv_hidden++;
+		return;
+	}
 
 	// [visdiag] Optional horizontal cull distance for actors, in map units (0 = off).
 	if (vis_spritedist > 0 && thing != NULL && !(thing->flags7 & MF7_IGNOREDRAWDIST))

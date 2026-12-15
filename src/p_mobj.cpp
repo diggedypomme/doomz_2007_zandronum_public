@@ -4064,6 +4064,23 @@ void AActor::Tick ()
 		PrevY = y;
 		PrevZ = z;
 		PrevAngle = angle;
+
+		// [DoomZ vehicle view] Interpolate across this gametic's server
+		// correction (see DZ_NoteNetPose in cl_main.cpp). Jumps over 128 units
+		// or 90 degrees are treated as teleports and still snap.
+		if (player == NULL && NETWORK_InClientMode())
+		{
+			const int key = gametic + 1;
+			if (dzNetPosTic == key &&
+				abs(x - dzNetPrevX) <= 128*FRACUNIT && abs(y - dzNetPrevY) <= 128*FRACUNIT && abs(z - dzNetPrevZ) <= 128*FRACUNIT)
+			{
+				PrevX = dzNetPrevX;
+				PrevY = dzNetPrevY;
+				PrevZ = dzNetPrevZ;
+			}
+			if (dzNetAngleTic == key && abs(int(angle - dzNetPrevAngle)) <= int(ANGLE_90))
+				PrevAngle = dzNetPrevAngle;
+		}
 	}
 
 	// [BC] There are times when we don't want to tick this actor if it's a player.

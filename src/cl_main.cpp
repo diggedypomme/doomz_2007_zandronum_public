@@ -5206,10 +5206,36 @@ void ServerCommands::LevelSpawnThingNoNetID::Execute()
 
 //*****************************************************************************
 //
+// [DoomZ vehicle view] Remember the drawn pose of a non-player actor just
+// before the first server correction of this gametic. AActor::Tick then
+// interpolates from it rather than snapping. Teleport-sized jumps still snap.
+CVAR(Bool, cl_dz_netsmooth, false, 0)
+
+static void DZ_NoteNetPose( AActor *actor, bool position, bool angle )
+{
+	if ( !cl_dz_netsmooth || actor == NULL || actor->player != NULL )
+		return;
+	const int key = gametic + 1;
+	if ( position && actor->dzNetPosTic != key )
+	{
+		actor->dzNetPrevX = actor->x;
+		actor->dzNetPrevY = actor->y;
+		actor->dzNetPrevZ = actor->z;
+		actor->dzNetPosTic = key;
+	}
+	if ( angle && actor->dzNetAngleTic != key )
+	{
+		actor->dzNetPrevAngle = actor->angle;
+		actor->dzNetAngleTic = key;
+	}
+}
+
 void ServerCommands::MoveThing::Execute()
 {
 	if (( actor == NULL ) || gamestate != GS_LEVEL )
 		return;
+
+	DZ_NoteNetPose( actor, ( bits & ( CM_X|CM_Y|CM_Z|CM_REUSE_X|CM_REUSE_Y|CM_REUSE_Z )) != 0, ContainsAngle() );
 
 	fixed_t x = ContainsNewX() ? newX : actor->x;
 	fixed_t y = ContainsNewY() ? newY : actor->y;
@@ -5278,6 +5304,8 @@ void ServerCommands::MoveThingExact::Execute()
 {
 	if (( actor == NULL ) || gamestate != GS_LEVEL )
 		return;
+
+	DZ_NoteNetPose( actor, ( bits & ( CM_X|CM_Y|CM_Z|CM_REUSE_X|CM_REUSE_Y|CM_REUSE_Z )) != 0, ContainsAngle() );
 
 	fixed_t x = ContainsNewX() ? newX : actor->x;
 	fixed_t y = ContainsNewY() ? newY : actor->y;
@@ -5471,6 +5499,7 @@ void ServerCommands::DestroyThing::Execute()
 //
 void ServerCommands::SetThingAngle::Execute()
 {
+	DZ_NoteNetPose( actor, false, true );
 	actor->angle = angle;
 }
 
@@ -5478,6 +5507,7 @@ void ServerCommands::SetThingAngle::Execute()
 //
 void ServerCommands::SetThingAngleExact::Execute()
 {
+	DZ_NoteNetPose( actor, false, true );
 	actor->angle = angle;
 }
 
