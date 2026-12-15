@@ -155,6 +155,11 @@
 
 #include "win32/g15/g15.h"
 EXTERN_CVAR(Bool, hud_althud)
+// [DoomZ vehicle view] Parse server packets only at the start of a tic (in
+// G_Ticker) instead of every frame. A correction that arrives mid-tic describes
+// an older server tic; applying it at once snaps predicted actors back for the
+// rest of the tic. Off keeps stock behaviour (per-frame parsing for ping).
+CVAR(Bool, cl_dz_tickpackets, false, 0)
 void DrawHUD();
 
 extern player_t *Player;
@@ -1294,7 +1299,7 @@ void D_DoomLoop ()
 				// for an accurate ping measurement.
 				// [BB] Possibly it's bad when we parse packets before we spawned in the map
 				// or the first tic was completed, so wait until then.
-				if ( ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0 )
+				if ( ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0 && !cl_dz_tickpackets )
 					CLIENT_GetPackets( );
 
 				// frame syncronous IO operations
