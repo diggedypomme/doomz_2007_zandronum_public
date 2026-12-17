@@ -604,7 +604,14 @@ static int skyboxrecursion=0;
 // [DoomZ vehicle view] ---------------------------------------------------------
 DZVehicleViewPass dz_vvpass;
 int dz_vv_scenes, dz_vv_skypasses, dz_vv_vpasses, dz_vv_hidden;
-CVAR(Bool, dz_vehicleview, true, 0)	// honour VehicleViewpoint bindings
+CVAR(Bool, dz_vehicleview, true, 0)
+// [Tilt01] test controls: degrees added to every bound window pass
+CVAR(Float, dz_tiltpitch, 0.f, 0)		// positive = nose down
+CVAR(Float, dz_tiltroll, 0.f, 0)
+CVAR(Bool, dz_tiltfix, true, 0)
+CVAR(Bool, dz_tiltvehicle, true, 0)	// add the bound vehicle's own pitch, and the roll carried by its marker actor (tid + 3000), to the window tilt
+CVAR(Bool, dz_tiltab, false, 0)		// test: draw each tilted pass twice (clip fix off, on) and log what each submits
+extern int dz_tiltfixforce;		// widen the horizontal clip in tilted passes	// honour VehicleViewpoint bindings
 CVAR(Bool, vv_log, false, 0)		// print one line per skybox pass
 
 static const PClass *DZ_VehicleViewpointClass()
@@ -780,6 +787,31 @@ void GLSkyboxPortal::DrawContents()
 
 	GLRenderer->mViewActor = origin;
 
+	// [Tilt01] a bound window pass may be tilted; ordinary nested skyboxes inherit the state
+	const bool savedTiltActive = GLRenderer->mTiltActive;
+	const float savedTiltP = GLRenderer->mTiltPitch, savedTiltR = GLRenderer->mTiltRoll, savedTiltY = GLRenderer->mTiltRelYaw;
+	float tiltP = dz_tiltpitch, tiltR = dz_tiltroll;
+	if (vehicle != NULL && dz_tiltvehicle)
+	{
+		// Pitch: the vehicle actor's own pitch (replicated to clients). Roll has no replicated field in this
+		// engine, so ACS carries it in the angle of a marker actor with tid = vehicle tid + 3000 (positive = bank right).
+		tiltP += float(double(int(vehicle->pitch)) / ANGLE_1);
+		if (vehicle->tid != 0)
+		{
+			FActorIterator mit(vehicle->tid + 3000);
+			AActor *mk = mit.Next();
+			if (mk != NULL)
+				tiltR += float(double(int(mk->PrevAngle + FixedMul(ticFracToUse, int(mk->angle - mk->PrevAngle)))) / ANGLE_1);
+		}
+	}
+	if (vehicle != NULL && (tiltP != 0.f || tiltR != 0.f))
+	{
+		GLRenderer->mTiltActive = true;
+		GLRenderer->mTiltPitch = clamp<float>(tiltP, -89.f, 89.f);
+		GLRenderer->mTiltRoll = tiltR;
+		GLRenderer->mTiltRelYaw = float(DZ_AngleDeg(cabinangle - origin->angle));
+	}
+
 	validcount++;
 	inskybox=true;
 	GLRenderer->SetupView(viewx, viewy, viewz, viewangle, !!(MirrorFlag&1), !!(PlaneMirrorFlag&1));
@@ -791,9 +823,28 @@ void GLSkyboxPortal::DrawContents()
 	SaveMapSection();
 	currentmapsection[mapsection>>3] |= 1 << (mapsection & 7);
 
-	GLRenderer->DrawScene();
+	if (dz_tiltab && GLRenderer->mTiltActive && vehicle != NULL)
+	{
+		int res[2][3];
+		for (int pass = 0; pass < 2; pass++)
+		{
+			dz_tiltfixforce = pass;
+			int l0 = rendered_lines, f0 = rendered_flats, s0 = rendered_sprites;
+			validcount++;
+			ClearClipper();
+			GLRenderer->DrawScene();
+			res[pass][0] = rendered_lines - l0; res[pass][1] = rendered_flats - f0; res[pass][2] = rendered_sprites - s0;
+		}
+		dz_tiltfixforce = -1;
+		Printf("TILTAB f=%d tic=%d pitch=%.1f roll=%.1f nofix(lines=%d flats=%d sprites=%d) fix(lines=%d flats=%d sprites=%d)\n",
+			gl_frameCount, gametic, GLRenderer->mTiltPitch, GLRenderer->mTiltRoll, res[0][0], res[0][1], res[0][2], res[1][0], res[1][1], res[1][2]);
+	}
+	else
+		GLRenderer->DrawScene();
 	origin->flags&=~MF_JUSTHIT;
 	inskybox=false;
+	GLRenderer->mTiltActive = savedTiltActive;
+	GLRenderer->mTiltPitch = savedTiltP; GLRenderer->mTiltRoll = savedTiltR; GLRenderer->mTiltRelYaw = savedTiltY;
 	glEnable(GL_DEPTH_CLAMP_NV);
 	skyboxrecursion--;
 

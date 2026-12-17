@@ -90,6 +90,7 @@ FGLRenderer::FGLRenderer(OpenGLFrameBuffer *fb)
 	mPlaneMirrorCount = 0;
 	mLightCount = 0;
 	mAngles = FRotator(0,0,0);
+	mTiltActive = false; mTiltPitch = mTiltRoll = mTiltRelYaw = 0;
 	mViewVector = FVector2(0,0);
 	mCameraPos = FVector3(0,0,0);
 	mVBO = NULL;

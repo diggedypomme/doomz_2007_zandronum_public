@@ -425,6 +425,8 @@ xx(Repeatspecial)
 xx(Conversation)
 xx(Locknumber)
 xx(Midtex3dimpassible)
+xx(Blockheight)
+xx(Blockbottom)
 
 xx(Playercross)
 xx(Playeruse)

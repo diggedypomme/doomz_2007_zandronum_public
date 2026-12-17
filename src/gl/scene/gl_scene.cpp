@@ -129,9 +129,14 @@ void gl_ParseDefs();
 // R_FrustumAngle
 //
 //-----------------------------------------------------------------------------
+EXTERN_CVAR(Bool, dz_tiltfix)
+int dz_tiltfixforce = -1;	// [Tilt01] test: -1 = use dz_tiltfix, 0/1 = force
 angle_t FGLRenderer::FrustumAngle()
 {
 	float tilt= fabs(mAngles.Pitch);
+	// [Tilt01] The horizontal clip angle below assumes a level horizon. A tilted pass can see
+	// much further sideways, so it must not clip by angle at all.
+	if (mTiltActive && (dz_tiltfixforce >= 0 ? dz_tiltfixforce != 0 : bool(dz_tiltfix)) && (fabs(mTiltRoll) > 0.5f || fabs(mTiltPitch) > 0.5f)) return 0xffffffff;
 
 	// If the pitch is larger than this you can look all around at a FOV of 90°
 	if (tilt>46.0f) return 0xffffffff;
@@ -334,9 +339,22 @@ void FGLRenderer::SetViewMatrix(bool mirror, bool planemirror)
 	float mult = mirror? -1:1;
 	float planemult = planemirror? -1:1;
 
-	glRotatef(GLRenderer->mAngles.Roll,  0.0f, 0.0f, 1.0f);
-	glRotatef(GLRenderer->mAngles.Pitch, 1.0f, 0.0f, 0.0f);
-	glRotatef(GLRenderer->mAngles.Yaw,   0.0f, mult, 0.0f);
+	if (GLRenderer->mTiltActive)
+	{
+		// [Tilt01] eye = vehicle yaw, then vehicle pitch and roll in the body frame, then the
+		// viewer's own look relative to the cabin. The view matrix is the inverse of that.
+		glRotatef(GLRenderer->mAngles.Pitch, 1.0f, 0.0f, 0.0f);			// viewer's look pitch
+		glRotatef(-GLRenderer->mTiltRelYaw,  0.0f, mult, 0.0f);			// viewer's look yaw, relative to the cabin
+		glRotatef(GLRenderer->mTiltRoll,     0.0f, 0.0f, 1.0f);			// vehicle roll
+		glRotatef(GLRenderer->mTiltPitch,    1.0f, 0.0f, 0.0f);			// vehicle pitch (positive = nose down)
+		glRotatef(float(GLRenderer->mAngles.Yaw.Degrees) + GLRenderer->mTiltRelYaw, 0.0f, mult, 0.0f);	// vehicle heading
+	}
+	else
+	{
+		glRotatef(GLRenderer->mAngles.Roll,  0.0f, 0.0f, 1.0f);
+		glRotatef(GLRenderer->mAngles.Pitch, 1.0f, 0.0f, 0.0f);
+		glRotatef(GLRenderer->mAngles.Yaw,   0.0f, mult, 0.0f);
+	}
 	glTranslatef( GLRenderer->mCameraPos.X * mult, -GLRenderer->mCameraPos.Z*planemult, -GLRenderer->mCameraPos.Y);
 	glScalef(-mult, planemult, 1);
 }

@@ -65,6 +65,9 @@ public:
 	float mSky1Pos, mSky2Pos;
 
 	FRotator mAngles;
+	// [Tilt01] vehicle tilt applied to a bound window pass (degrees)
+	bool mTiltActive;
+	float mTiltPitch, mTiltRoll, mTiltRelYaw;
 	FVector2 mViewVector;
 	FVector3 mCameraPos;
 

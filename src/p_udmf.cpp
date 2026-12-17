@@ -957,6 +957,14 @@ public:
 				ld->Alpha = CheckFixed(key);
 				continue;
 
+			case NAME_Blockheight:	// [Tilt01]
+				ld->BlockHeight = CheckFixed(key);
+				continue;
+
+			case NAME_Blockbottom:	// [Tilt01]
+				ld->BlockBottom = CheckFixed(key);
+				continue;
+
 			case NAME_Renderstyle:
 			{
 				const char *str = CheckString(key);

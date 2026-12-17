@@ -689,10 +689,39 @@ static int untouched(line_t *ld, FCheckPosition &tm)
 //
 //==========================================================================
 
+// [Tilt01] A two-sided blocking line with BlockHeight and/or BlockBottom only blocks actors whose body
+// overlaps the band (higher of the two floors) + BlockBottom .. + BlockHeight. BlockHeight 0 means no upper
+// limit (an overhang), BlockBottom 0 means no lower limit. Returns true if this actor passes: over the top
+// (*top is set, to be used as a floor) or underneath (*bottom is set, to be used as a ceiling).
+CVAR(Bool, dz_blockheight, true, CVAR_SERVERINFO)	// 0 = ignore BlockHeight and BlockBottom (stock behaviour)
+
+static bool DZ_BlockHeightPass(line_t *ld, AActor *mo, fixed_t x, fixed_t y, fixed_t *top, fixed_t *bottom)
+{
+	if (!dz_blockheight || ld->backsector == NULL || (ld->BlockHeight <= 0 && ld->BlockBottom <= 0))
+		return false;
+	fixed_t f = ld->frontsector->floorplane.ZatPoint(x, y);
+	fixed_t b = ld->backsector->floorplane.ZatPoint(x, y);
+	fixed_t base = (f > b ? f : b);
+	if (ld->BlockHeight > 0 && mo->z >= base + ld->BlockHeight)
+	{
+		if (top != NULL)
+			*top = base + ld->BlockHeight;
+		return true;
+	}
+	if (ld->BlockBottom > 0 && mo->z + mo->height <= base + ld->BlockBottom)
+	{
+		if (bottom != NULL)
+			*bottom = base + ld->BlockBottom;
+		return true;
+	}
+	return false;
+}
+
 static // killough 3/26/98: make static
 bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 {
 	bool rail = false;
+	fixed_t blockTop = FIXED_MIN, blockCeil = FIXED_MAX;	// [Tilt01] set when this actor passes over / under a height-limited wall
 
 	if (box.Right() <= ld->bbox[BOXLEFT]
 		|| box.Left() >= ld->bbox[BOXRIGHT]
@@ -745,6 +774,12 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)) ||				// block projectiles
 			((tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCK_FLOATERS)))	// block floaters
 		{
+		  if (DZ_BlockHeightPass(ld, tm.thing, tm.x, tm.y, &blockTop, &blockCeil))
+		  {
+			// passes over: fall through to the normal opening code, with the wall top as a floor
+		  }
+		  else
+		  {
 			if (tm.thing->flags2 & MF2_BLASTED)
 			{
 				P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
@@ -753,6 +788,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 			// Calculate line side based on the actor's original position, not the new one.
 			CheckForPushSpecial(ld, P_PointOnLineSide(tm.thing->x, tm.thing->y, ld), tm.thing, false);
 			return false;
+		  }
 		}
 	}
 
@@ -857,6 +893,12 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 	{
 		open.bottom += 32 * FRACUNIT;
 	}
+
+	// [Tilt01] the wall top is a floor for an actor that passes over it, the wall bottom a ceiling for one that passes under
+	if (blockTop > open.bottom)
+		open.bottom = blockTop;
+	if (blockCeil < open.top)
+		open.top = blockCeil;
 
 	// adjust floor / ceiling heights
 	if (open.top < tm.ceilingz)
@@ -2848,7 +2890,7 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 			}
 			goto isblocking;
 		}
-		if (li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING))
+		if ((li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) && !DZ_BlockHeightPass(li, slidemo, slidemo->x, slidemo->y, NULL, NULL))
 		{
 			goto isblocking;
 		}
