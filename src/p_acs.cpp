@@ -5357,6 +5357,9 @@ struct ACSRefCountedLumpHandle
 
 TMap<int, struct ACSRefCountedLumpHandle> ACSLumpHandles;
 
+// [Items01] defined in thingdef_codeptr.cpp
+extern AActor *g_CurrentPickupItem;
+
 enum EACSFunctions
 {
 	ACSF_GetLineUDMFInt=1,
@@ -5556,6 +5559,9 @@ enum EACSFunctions
 	// [BotAI01] nearby-actor query
 	ACSF_ListActors = 700,		// (int radius, int kinds, int flags): fill a snapshot list around the activator, returns the count
 	ACSF_ListActorInfo,			// (int index, int what): read one field of one result
+
+	// [Items01] the item whose pickup state chain is running
+	ACSF_GetPickupTID = 720,	// (): tid of the item being picked up, 0 outside a pickup chain or if it has no tid
 
 	// ZDaemon
 	ACSF_GetTeamScore = 19620,	// (int team)
@@ -7262,6 +7268,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				else
 					return consoleplayer;
 			}
+
+		case ACSF_GetPickupTID:
+			// [Items01] Set by ACustomInventory::CallStateChain while a Pickup, Use or Drop state chain runs.
+			return (g_CurrentPickupItem != NULL) ? g_CurrentPickupItem->tid : 0;
 
 		case ACSF_GetTeamScore:
 			{
