@@ -80,6 +80,7 @@
 #include "g_game.h"
 #include "p_local.h"
 #include "sv_main.h"
+#include "dz_hop.h"
 #include "sv_ban.h"
 #include "i_system.h"
 #include "c_console.h"
@@ -739,6 +740,9 @@ void SERVER_Tick( void )
 
 		// Recieve packets.
 		SERVER_GetPackets( );
+
+		// [DZ] Zone heartbeat for the coordinator (also while the server is empty).
+		DZHOP_ServerTick( );
 
 		// [AK] After receiving packets, check if we didn't receive a movement
 		// command from an in-game players during this gametic. If that's the
@@ -2129,11 +2133,32 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 
 	const auto zstdDictId = static_cast<unsigned>( pByteStream->ReadLong() );
 
+	// [DZ] Transfer ticket, present only when the client flagged it.
+	FString dzTicket;
+	if ( connectFlags & CCF_HOPTICKET )
+		dzTicket = pByteStream->ReadString();
+
 	// [SB] A matching Zstandard dictionary is required.
 	if ( zstdDictId != NETWORK_GetZstdDictId() )
 	{
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGZSTDDICTIONARY );
 		return;
+	}
+
+	// [DZ] In a zone world every entry needs a single-use ticket, claimed before any body exists.
+	if ( DZHOP_ServerEnabled( ))
+	{
+		FString dzReason;
+		if ( DZHOP_ServerClaim( lClient, dzTicket, g_aClients[lClient].Address, dzReason ) == false )
+		{
+			Printf( "DZHOP reject t=%lld slot=%d reason=%s\n", DZHOP_NowMs( ), static_cast<int>( lClient ), dzReason.GetChars( ));
+			// SERVER_ClientError would ignore the whole IP (any port) for ten seconds: behind one NAT
+			// address that blocks every other player's hop into this zone. Refuse just this connection;
+			// DZHOP_ServerClaim throttles repeated failures per IP itself.
+			SERVER_ConnectionError( g_aClients[lClient].Address, "Transfer ticket rejected.", NETWORK_ERRORCODE_WRONGPASSWORD );
+			SERVER_DisconnectClient( lClient, false, false, LEAVEREASON_ERROR );
+			return;
+		}
 	}
 
 	// Client is now connected to the server.
@@ -3316,6 +3341,9 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	// [RC] Update clients using the RCON utility.
 	SERVER_RCON_UpdateInfo( SVRCU_PLAYERDATA );
+
+	// [DZ] Forget the claimed identity of this slot.
+	DZHOP_ServerDisconnect( ulClient );
 
 	// Clear the client's buffers.
 	g_aClients[ulClient].PacketBuffer.Clear();

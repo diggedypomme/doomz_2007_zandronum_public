@@ -396,6 +396,8 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_RCONACCESS ),
 	// [TRSR] Command for syncing Domination point state.
 	ENUM_ELEMENT ( SVC2_SETDOMINATIONPOINTSTATE ),
+	// [DZ] DirectHop01 prototype: zone transfer to a directory id with a single-use ticket.
+	ENUM_ELEMENT ( SVC2_DZHOP ),
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

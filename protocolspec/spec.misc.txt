@@ -11,6 +11,13 @@ Command ACSScriptExecute
 	Bool always
 EndCommand
 
+Command DzHop
+	ExtendedCommand
+	String destination
+	String ticket
+	String fallback
+EndCommand
+
 Command ACSSendString
 	ExtendedCommand
 	Short netid

@@ -3629,6 +3629,20 @@ void SERVERCOMMANDS_ACSSendString( int ScriptNum, AActor *pActivator, const char
 }
 
 //*****************************************************************************
+//
+void SERVERCOMMANDS_DzHop( ULONG ulClient, const char *pszDestination, const char *pszTicket, const char *pszFallback )
+{
+	// [DZ] Always to exactly one client.
+	if ( PLAYER_IsValidPlayer( ulClient ) == false )
+		return;
+	ServerCommands::DzHop command;
+	command.SetDestination( pszDestination );
+	command.SetTicket( pszTicket );
+	command.SetFallback( pszFallback );
+	command.sendCommandToClients( ulClient, SVCF_ONLYTHISCLIENT );
+}
+
+//*****************************************************************************
 //*****************************************************************************
 //
 void SERVERCOMMANDS_SetSideFlags( ULONG ulSide, ULONG ulPlayerExtra, ServerCommandFlags flags )

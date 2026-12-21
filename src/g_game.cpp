@@ -91,6 +91,7 @@
 #include "medal.h"
 #include "cl_demo.h"
 #include "cl_main.h"
+#include "dz_hop.h"
 #include "cl_statistics.h"
 #include "browser.h"
 #include "lastmanstanding.h"
@@ -1486,6 +1487,9 @@ void G_Ticker ()
 		CLIENT_Tick( );
 		CLIENTSTATISTICS_Tick( );
 	}
+
+	// [DZ] Zone transfer state machine; also runs while disconnected between two servers.
+	DZHOP_ClientTick( );
 
 	if (ToggleFullscreen)
 	{

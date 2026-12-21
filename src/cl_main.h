@@ -105,6 +105,7 @@ enum
 	CCF_STARTASSPECTATOR			= 1 << 0,
 	CCF_DONTRESTOREFRAGS			= 1 << 1,
 	CCF_HIDECOUNTRY					= 1 << 2,
+	CCF_HOPTICKET					= 1 << 3,	// [DZ] a transfer ticket follows the dictionary id
 };
 
 //*****************************************************************************
@@ -167,6 +168,7 @@ void				CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream );
 void				CLIENT_PrintCommand( LONG lCommand );
 void				CLIENT_RestoreServerInfoCVars( void );
 void				CLIENT_QuitNetworkGame( const char *pszError );
+void				CLIENT_DzConnect( const NETADDRESS_s &address );
 void				CLIENT_SendCmd( void );
 void				CLIENT_WaitForServer( void );
 

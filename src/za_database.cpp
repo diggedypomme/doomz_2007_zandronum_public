@@ -233,6 +233,9 @@ void DATABASE_Init ( void )
 	else
 		Printf ( "Opening database \"%s\" succeeded.\n", dbFileName );
 
+	// [DZ] The zone coordinator writes to this file too; wait briefly instead of failing on a lock.
+	sqlite3_busy_timeout ( g_db, 20 );
+
 	// [BB] Make sure we have a table.
 	DATABASE_CreateTable ( );
 

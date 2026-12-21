@@ -84,6 +84,7 @@
 #include "m_argv.h"
 #include "m_cheat.h"
 #include "cl_main.h"
+#include "dz_hop.h"
 #include "p_effect.h"
 #include "p_lnspec.h"
 #include "possession.h"
@@ -1076,11 +1077,15 @@ void CLIENT_AttemptConnection( void )
 	g_LocalBuffer.ByteStream.WriteByte( CLCC_ATTEMPTCONNECTION );
 	g_LocalBuffer.ByteStream.WriteString( DOTVERSIONSTR );
 	g_LocalBuffer.ByteStream.WriteString( cl_password );
-	g_LocalBuffer.ByteStream.WriteByte( cl_connect_flags );
+	// [DZ] A zone transfer ticket rides on the normal connect packet, flagged so unpatched servers are unaffected.
+	const char *dzTicket = DZHOP_ClientTicket( );
+	g_LocalBuffer.ByteStream.WriteByte( cl_connect_flags | ( dzTicket ? CCF_HOPTICKET : 0 ));
 	g_LocalBuffer.ByteStream.WriteByte( cl_hideaccount );
 	g_LocalBuffer.ByteStream.WriteByte( NETGAMEVERSION );
 	g_LocalBuffer.ByteStream.WriteString( g_lumpsAuthenticationChecksum.GetChars() );
 	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( NETWORK_GetZstdDictId() ) );
+	if ( dzTicket )
+		g_LocalBuffer.ByteStream.WriteString( dzTicket );
 }
 
 //*****************************************************************************
@@ -1762,6 +1767,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 				break;
 			}
 
+			DZHOP_ClientOnConnectError( );
 			CLIENT_QuitNetworkGame( szErrorString );
 		}
 		return;
@@ -7220,6 +7226,32 @@ void ServerCommands::ACSScriptExecute::Execute()
 
 	int args[4] = { arg0, arg1, arg2, arg3 };
 	P_StartScript( activator, line, scriptNum, mapname, args, 4, ( backSide ? ACS_BACKSIDE : 0 ) | ( always ? ACS_ALWAYS : 0 ) );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::DzHop::Execute()
+{
+	// [DZ] Only a typed command from the current server; the destination is an id, resolved locally.
+	DZHOP_ClientReceive( destination, ticket, fallback );
+}
+
+//*****************************************************************************
+//
+void CLIENT_DzConnect( const NETADDRESS_s &address )
+{
+	if ( NETWORK_GetState() == NETSTATE_CLIENT )
+		CLIENT_QuitNetworkGame( NULL );
+	NETWORK_SetState( NETSTATE_CLIENT );
+	if ( M_InServerSetupMenu( ))
+		M_SetMenu( NAME_ZA_RconLoginMenu );
+	client_ResetValuesOnConnection( );
+	g_AddressServer = address;
+	g_AddressLastConnected = g_AddressServer;
+	gameaction = ga_fullconsole;
+	g_ulRetryTicks = 0;
+	CLIENT_AttemptConnection( );
+	CLIENT_SetConnectionState( CTS_ATTEMPTINGCONNECTION );
 }
 
 //*****************************************************************************
