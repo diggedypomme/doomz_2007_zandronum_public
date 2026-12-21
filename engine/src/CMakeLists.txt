@@ -106,6 +106,12 @@ if( WIN32 )
 	endif( X64 )
 	
 	add_definitions( -D_WIN32 )
+
+	# DoomZ: the Windows build can also be made without sound, so it does not need FMOD.
+	option( NO_SOUND "Turn of sound support" )
+	if( NO_SOUND )
+		add_definitions( -DNO_SOUND=1 )
+	endif( NO_SOUND )
 	
 	set( FMOD_SEARCH_PATHS
 		"C:/Program Files/FMOD SoundSystem/FMOD Programmers API ${WIN_TYPE}/api"

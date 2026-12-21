@@ -17,5 +17,6 @@ Everything after the imported Zandronum source, oldest first. `6bafa52` is the l
 - `f51340d` 2026-12-21: BotAI01: ListActors ACS functions (ACSF 700, 701)
 - `96827e6` 2026-12-21: DirectHop01: move players between zone servers (dz_hop, DzHop command)
 - `e41947e` 2026-12-21: Items01: GetPickupTID ACS function (ACSF 720), so a dropped gun keeps its rounds
+- 2026-12-21: Windows can be built without sound (`NO_SOUND` option in `engine/src/CMakeLists.txt`), so FMOD is not needed.
 
 From now on: one commit per feature, under `engine/`, with a message that says what it does, and a line added here.
