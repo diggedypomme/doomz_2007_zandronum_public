@@ -1,0 +1,50 @@
+# Builds the engine on a hosted Intel Mac. First goal: does it compile. Sound is off (NO_SOUND), so FMOD is not needed.
+name: build-mac
+on:
+  workflow_dispatch:
+  push:
+    paths: ['engine/**', '.github/workflows/build-mac.yml']
+concurrency:
+  group: build-mac
+  cancel-in-progress: true   # a newer push stops the older run
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # Nothing is installed with Homebrew: it has no ready-made copies for Intel Macs any more, so every install
+      # compiles from source and drags in a new CMake first. OpenSSL is already on the runner.
+      - name: Libraries
+        run: |
+          command -v ninja || pip3 install --break-system-packages ninja
+          brew --prefix openssl@3 && test -d "$(brew --prefix openssl@3)/include/openssl"
+          git clone -q --depth 1 --branch v1.5.7 https://github.com/facebook/zstd.git zstd-src
+          cmake -S zstd-src/build/cmake -B zstd-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_PROGRAMS=OFF
+          cmake --build zstd-build --target install
+          curl -sfL https://github.com/nigels-com/glew/releases/download/glew-2.2.0/glew-2.2.0.tgz | tar -xz   # the engine only needs its headers
+      # SDL is built here from its own source: Homebrew has no ready-made copy of sdl12-compat for Intel Macs and
+      # would first compile CMake itself, which takes longer than the whole engine.
+      - name: SDL
+        run: |
+          git clone -q --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL.git sdl2-src
+          cmake -S sdl2-src -B sdl2-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" -DSDL_TEST=OFF
+          cmake --build sdl2-build --target install
+          git clone -q --depth 1 --branch release-1.2.78 https://github.com/libsdl-org/sdl12-compat.git sdl12-src
+          cmake -S sdl12-src -B sdl12-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" -DCMAKE_PREFIX_PATH="$HOME/sdl" -DSDL12TESTS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build sdl12-build --target install
+      - name: Configure
+        run: >
+          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON
+          -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DGLEW_INCLUDE_DIR="$PWD/glew-2.2.0/include" -DCMAKE_PREFIX_PATH="$HOME/sdl;$(brew --prefix)"
+      - name: Build
+        run: cmake --build build --target zdoom pk3 skulltag_actors_pk3
+      - name: Pack the result
+        run: |
+          cp -R "$HOME"/sdl/lib/*.dylib build/   # the SDL libraries the engine loads
+          tar -czf doomz-engine-mac.tar.gz -C build $(cd build && ls -d *.app zandronum *.pk3 *.dylib 2>/dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doomz-engine-mac
+          path: doomz-engine-mac.tar.gz

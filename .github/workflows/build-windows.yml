@@ -1,0 +1,37 @@
+# Builds the engine on a hosted Windows machine, without sound (NO_SOUND), so FMOD is not needed.
+# The libraries come from vcpkg, which is already on GitHub's Windows machines; the first step takes a few minutes.
+name: build-windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ['engine/**', '.github/workflows/build-windows.yml']
+concurrency:
+  group: build-windows
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        shell: cmd
+        run: vcpkg install openssl:x64-windows-static zstd:x64-windows-static --vcpkg-root "%VCPKG_INSTALLATION_ROOT%"
+      - name: Build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          set VP=%VCPKG_INSTALLATION_ROOT:\=/%/installed/x64-windows-static
+          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPENSSL_ROOT_DIR=%VP% -DOPENSSL_INCLUDE_DIR=%VP%/include -DLIB_EAY_RELEASE=%VP%/lib/libcrypto.lib -DSSL_EAY_RELEASE=%VP%/lib/libssl.lib -DZSTD_INCLUDE_DIR=%VP%/include -DZSTD_LIBRARY=%VP%/lib/zstd.lib || exit /b 1
+          cmake --build build --target zdoom pk3 skulltag_actors_pk3
+      - name: Pack the result
+        shell: cmd
+        run: |
+          mkdir package
+          copy build\zandronum.exe package
+          copy build\*.pk3 package
+          copy engine\LICENSE.txt package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doomz-engine-windows
+          path: package

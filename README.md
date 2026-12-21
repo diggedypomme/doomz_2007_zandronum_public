@@ -1,53 +1,35 @@
-Welcome to Zandronum!
-=====================
+# doomz_2007_zandronum_public
 
-A continuation of Skulltag.
----------------------------
+The engine used by DoomZ: Zandronum (3.3-alpha) with our changes. The game itself (maps, packs, scripts) is not in this repository yet.
 
-Zandronum is a multiplayer oriented port, based off Skulltag, for Doom and Doom II by [id Software](http://www.idsoftware.com/).
+## Layout
 
-Zandronum brings classic Doom into the 21st century, maintaining the essence of what has made Doom great for so many years and, at the same time, adding new features to modernize it, creating a fresh, fun new experience.
+| Path | What it is |
+|---|---|
+| `engine/` | The full engine source, ready to build |
+| `ENGINE_CHANGES.md` | What was changed, commit by commit |
+| `.github/workflows/` | Hosted builds for Windows and Mac |
 
-Here's why you should kill your time with Zandronum, versus vanilla Doom:
- 
-* Excellent online play
-    * Client/server architecture: play and switch between games with ease
-    * Supports up to 64 players
-        * Wide array of gameplay modes
-        * Competitive: Team DM, Duel, CTF, Possession, LMS, Terminator, Skulltag
-        * Cooperative: Survival, Invasion (or both!)
-        * Modifiers, like Instagib and Buckshot, can be used to spice up any game.
-* Modern and beautiful
-    * Support for large number of [ZDoom](http://zdoom.org) and [GZDoom](http://www.osnanet.de/c.oelckers/gzdoom/index.html) mods
-    * Choose between GZDoom's OpenGL renderer, or Doom's Software renderer
-    * Useful features like a console, Quake-style key bindings, freelooking, and jumping
-    * Support for many Doom engine based games including Heretic, Hexen, and Strife
-    * Supports modern versions of Windows, Mac OS X, and Linux.
-* Compatible with Skulltag mods
-    * Supports announcers and skins for online play
-    * Runes, new weapons, and new monsters for modders
-    * Bots, and support for custom bots
-* So much more!
+## What is ours
 
-Acknowledgements
------
+The history of `engine/` is kept. It starts at the tag `zandronum-import` (an imported Zandronum source archive; the exact upstream revision is not recorded) and every commit after it is a change of ours. To see all of them:
 
-Special thanks to [Octobus](https://octobus.net/) and [Clever Cloud](https://clever-cloud.com/) for generously providing hosting services for this project.
+```
+git log zandronum-import..combined-engine
+git diff zandronum-import combined-engine
+```
 
-Links
------
+(The paths in those commits have no `engine/` prefix, because they were made before the source moved into this folder. Changes made from now on should be committed under `engine/`.)
 
-* [Official Website](http://zandronum.com/)
-* [Community Forums](http://zandronum.com/forum/)
-* [Wiki](http://wiki.zandronum.com/)
-* [Bugtracker](http://zandronum.com/tracker/)
+## Building
 
+- **Windows:** run the `build-windows` workflow, or locally use CMake and Ninja with Visual Studio and a vcpkg static x64 set (OpenSSL, zstd). The target list is `zdoom pk3 skulltag_actors_pk3`. With `-DNO_SOUND=ON` it needs no FMOD; for sound, leave that off and supply FMOD Ex and Opus.
+- **Mac:** run the `build-mac` workflow. It is an Intel build without sound. It compiles, but it has not been run on a Mac and does not yet carry its libraries with it.
 
-License
--------
+## Playing together across builds
 
-New code in Zandronum is released under a 4-clause license based on the OSI-approved and GPL-compatible [Sleepycat License](http://www.opensource.org/licenses/Sleepycat), with the addition of the "No Endorsement" clause from the 3-clause [New BSD License](http://www.opensource.org/licenses/BSD-3-Clause).  Practically, this means that Zandronum's source code is safe to use in either GPL or Doom Source License/Raven Source License/etc. source ports as long as the terms of the Zandronum license are satisfied.
+Server and client must be built from the same commit of `engine/`, and should use the same `zandronum.pk3` file.
 
-The Zandronum license only covers Zandronum-specific code.  Some source files contain additional notices of original copyright by their contributors.
+## Licences
 
-See [ZDoom license page](http://zdoom.org/wiki/license) for more details on other licenses used within Zandronum.
+The engine keeps Zandronum's and ZDoom's licences: see `engine/LICENSE.txt` and `engine/docs/`. Parts are not GPL compatible and restrict commercial use. FMOD Ex is not included and has its own licence.

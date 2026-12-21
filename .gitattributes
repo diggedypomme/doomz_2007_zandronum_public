@@ -1,0 +1,2 @@
+# Keep every file byte for byte on all systems: the engine pk3 is built from these files and the server checksums some of them.
+* -text
