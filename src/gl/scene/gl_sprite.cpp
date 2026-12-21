@@ -71,7 +71,14 @@ int dz_tiers[6];
 int dz_rooms[3];
 CVAR(Int, dz_roommode, 0, 0)
 CVAR(Float, dz_roomdist, 1024.f, 0)
-CVAR(Float, vis_spritedist, 0.f, 0)	// [visdiag]
+// [room detail] Separate controls that replace the dz_roommode ladder (which still works when non-zero).
+// DWRoom... rooms have a single doorway and get all four; DWOpenRoom... rooms have windows and never get the door check.
+CVAR(Int, dz_roomdetail, 2, CVAR_ARCHIVE)		// 0 = full detail always, 1 = reduced always, 2 = automatic by distance (default)
+CVAR(Float, dz_roomlod, 1024.f, CVAR_ARCHIVE)	// automatic: reduced version beyond this distance from the room footprint
+CVAR(Float, dz_roomcull, 0.f, CVAR_ARCHIVE)		// not drawn at all beyond this distance, 0 = never
+CVAR(Bool, dz_roomdoor, false, CVAR_ARCHIVE)	// not drawn when outside and the doorway cannot see in
+CVAR(Float, vis_spritedist, 0.f, CVAR_ARCHIVE)	// [visdiag]
+CVAR(Float, vis_spritefade, 0.f, CVAR_ARCHIVE)	// [drawdist01] fraction (0..1) of vis_spritedist over which actors fade out, 0 = hard cut
 
 CVAR(Bool, gl_usecolorblending, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 CVAR(Bool, gl_spritebrightfog, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
@@ -524,6 +531,7 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 	}
 
 	// [visdiag] Optional horizontal cull distance for actors, in map units (0 = off).
+	float visfade = 1.f;
 	if (vis_spritedist > 0 && thing != NULL && !(thing->flags7 & MF7_IGNOREDRAWDIST))
 	{
 		double dx = double(thing->x) - double(viewx), dy = double(thing->y) - double(viewy);
@@ -532,6 +540,16 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 		{
 			vis_sprites_culled++;
 			return;
+		}
+		if (vis_spritefade > 0.f)
+		{
+			double f = clamp<double>(double(vis_spritefade), 0.0, 1.0);
+			double start = lim * (1.0 - f);
+			double d2 = dx*dx + dy*dy;
+			if (d2 > start*start)
+			{
+				visfade = float(1.0 - (sqrt(d2) - start) / (lim - start));
+			}
 		}
 	}
 	vis_sprites_processed++;
@@ -650,6 +668,25 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 			}
 			// DWRoom origin is the footprint centre. Local door faces -Y.
 			// Args: half width, half depth, half door width, nearest furniture setback, half furnishing width.
+			bool openroom = !strncmp(name,"DWOpenRoom",10);
+			if (!dz_roommode && (openroom || !strncmp(name,"DWRoom",6)))
+			{
+				double a = double(thing->angle) * (3.141592653589793/2147483648.);
+				double u=fabs(dx*cos(a)+dy*sin(a)), v=dx*sin(a)-dy*cos(a);
+				double w=thing->args[0], h=thing->args[1], door=thing->args[2];
+				double ex=u>w ? u-w : 0., ey=fabs(v)>h ? fabs(v)-h : 0.;
+				bool inside = ex==0 && ey==0;
+				double gap2 = ex*ex+ey*ey;
+				bool hide = dz_roomcull>0 && gap2 > double(dz_roomcull)*dz_roomcull;
+				if (dz_roomdoor && !openroom && !inside)
+				{
+					double front=-v-h, inset=thing->args[3];
+					hide |= front<0 || door<=0 || (u-door)*inset > front*(door+thing->args[4]);
+				}
+				if (hide) { ++dz_rooms[2]; return; }
+				drawframe = dz_roomdetail==1 ? 1 : dz_roomdetail==2 && gap2 > double(dz_roomlod)*dz_roomlod ? 1 : 0;
+				++dz_rooms[drawframe];
+			}
 			if (dz_roommode && !strncmp(name,"DWRoom",6))
 			{
 				double a = double(thing->angle) * (3.141592653589793/2147483648.);
@@ -994,6 +1031,17 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 			// enhanced vision overcomes stealth!
 			if (trans < 0.5f) trans = 0.5f;
 		}
+	}
+
+	if (visfade < 1.f)
+	{
+		if (hw_styleflags == STYLEHW_Solid)
+		{
+			RenderStyle.SrcAlpha = STYLEALPHA_Src;
+			RenderStyle.DestAlpha = STYLEALPHA_InvSrc;
+			hw_styleflags = STYLEHW_Normal;
+		}
+		trans *= visfade;
 	}
 
 	if (trans==0.0f) return;
