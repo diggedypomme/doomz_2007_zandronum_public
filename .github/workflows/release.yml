@@ -1,0 +1,38 @@
+# Publishes the newest successful Windows and Mac builds as a pre-release. Start it by pushing a tag named test-*.
+name: release
+on:
+  push:
+    tags: ['test-*']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the builds
+        run: |
+          for os in windows mac; do
+            id=$(gh run list --workflow build-$os.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            gh run download "$id" --name doomz-engine-$os --dir in-$os
+          done
+          (cd in-windows && zip -r ../zandronum-doomz-windows-nosound.zip .)
+          mv in-mac/doomz-engine-mac.tar.gz zandronum-doomz-mac-nosound.tar.gz
+          cp engine/LICENSE.txt LICENSE.txt
+      - name: Publish
+        run: |
+          cat > notes.md <<'N'
+          **Unofficial Zandronum test build for the DoomZ project. Not a release by the Zandronum team: please do not report problems with it to them.** For normal play use https://zandronum.com.
+
+          Engine only, **without sound**. No game data: you need your own `doom2.wad` or Freedoom.
+
+          - **Windows (64-bit):** unzip and run `zandronum.exe`.
+          - **Mac (Intel):** untested and **not self-contained**. It needs macOS 15 or newer, and OpenSSL 3 and jpeg-turbo installed with Homebrew.
+
+          Source: this repository (see `ENGINE_CHANGES.md`). Licences: the attached `LICENSE.txt` and `engine/docs/`. Also uses OpenSSL (Apache-2.0), zstd (BSD) and, on Mac, SDL (zlib).
+          N
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Test build $GITHUB_REF_NAME (no sound)" --notes-file notes.md zandronum-doomz-windows-nosound.zip zandronum-doomz-mac-nosound.tar.gz LICENSE.txt
