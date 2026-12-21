@@ -132,9 +132,19 @@ bool NETWORK_ShouldActorNotBeSpawned ( const AActor *pSpawner, const PClass *pSp
 //
 //==========================================================================
 
+// [Items01] The item whose Pickup/Use/Drop state chain is running, so ACS called from the chain can ask which item it is (ACSF_GetPickupTID).
+AActor *g_CurrentPickupItem = NULL;
+struct FCurrentPickupGuard
+{
+	AActor *previous;
+	FCurrentPickupGuard (AActor *item) : previous (g_CurrentPickupItem) { g_CurrentPickupItem = item; }
+	~FCurrentPickupGuard () { g_CurrentPickupItem = previous; }
+};
+
 bool ACustomInventory::CallStateChain (AActor *actor, FState * State)
 {
 	StateCallData StateCall;
+	FCurrentPickupGuard currentPickupGuard (this);
 	bool result = false;
 	int counter = 0;
 

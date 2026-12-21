@@ -5553,10 +5553,33 @@ enum EACSFunctions
 	ACSF_CheckScript,
 	ACSF_CheckAutomap,
 
+	// [BotAI01] nearby-actor query
+	ACSF_ListActors = 700,		// (int radius, int kinds, int flags): fill a snapshot list around the activator, returns the count
+	ACSF_ListActorInfo,			// (int index, int what): read one field of one result
+
 	// ZDaemon
 	ACSF_GetTeamScore = 19620,	// (int team)
 	ACSF_SetTeamScore,			// (int team, int value)
 };
+
+// [BotAI01] Snapshot of the last ListActors call. Plain data only, so nothing can dangle.
+struct FNearActor
+{
+	fixed_t x, y, z;
+	int dist;		// whole map units from the activator
+	int kind;		// 1 player, 2 live monster, 4 pickup item, 8 corpse, 16 other shootable, 32 missile
+	int health;
+	int tid;
+	FName cls;
+};
+static TArray<FNearActor> NearActors;
+#define MAX_NEAR_ACTORS 64		// results kept
+#define MAX_NEAR_SCAN 1024		// candidates collected before sorting and trimming
+
+static int STACK_ARGS CompareNearActors (const void *a, const void *b)
+{
+	return static_cast<const FNearActor *>(a)->dist - static_cast<const FNearActor *>(b)->dist;
+}
 
 int DLevelScript::SideFromID(int id, int side)
 {
@@ -6354,6 +6377,76 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					scriptnum, arg1, arg2, arg3, arg4);
 			}
 			break;
+
+		case ACSF_ListActors:
+		{
+			// flags: 1 only actors the activator can see, 2 sort nearest first, 4 give each result without a tid a unique one
+			NearActors.Clear();
+			if (activator == NULL || args[0] <= 0) return 0;
+			const int radius = args[0];
+			const int kinds = args[1];
+			const int lflags = args[2];
+			const double r2 = double(radius) * double(radius);
+			FBlockThingsIterator it(FBoundingBox(activator->x, activator->y, radius << FRACBITS));
+			AActor *thing;
+			while ((thing = it.Next()) && NearActors.Size() < MAX_NEAR_SCAN)
+			{
+				if (thing == activator || (thing->ObjectFlags & OF_EuthanizeMe)) continue;
+				int k;
+				if (thing->player != NULL) { if (thing->player->bSpectating) continue; k = 1; }
+				else if (thing->flags & MF_CORPSE) k = 8;
+				else if (thing->flags3 & MF3_ISMONSTER) { if (thing->health <= 0) continue; k = 2; }
+				else if (thing->flags & MF_SPECIAL) k = 4;
+				else if (thing->flags & MF_MISSILE) k = 32;
+				else if (thing->flags & MF_SHOOTABLE) k = 16;
+				else continue;
+				if (!(kinds & k)) continue;
+				const double dx = FIXED2DBL(thing->x - activator->x);
+				const double dy = FIXED2DBL(thing->y - activator->y);
+				if (dx*dx + dy*dy > r2) continue;
+				if ((lflags & 1) && !P_CheckSight(activator, thing, SF_IGNOREVISIBILITY)) continue;
+				if ((lflags & 4) && thing->tid == 0)
+				{
+					int newtid = P_FindUniqueTID(0, 0);
+					if (newtid != 0)
+					{
+						thing->RemoveFromHash();
+						thing->tid = newtid;
+						thing->AddToHash();
+					}
+				}
+				FNearActor na;
+				na.x = thing->x; na.y = thing->y; na.z = thing->z;
+				na.dist = int(sqrt(dx*dx + dy*dy));
+				na.kind = k; na.health = thing->health; na.tid = thing->tid;
+				na.cls = thing->GetClass()->TypeName;
+				NearActors.Push(na);
+			}
+			if ((lflags & 2) && NearActors.Size() > 1)
+				qsort(&NearActors[0], NearActors.Size(), sizeof(FNearActor), CompareNearActors);
+			if (NearActors.Size() > MAX_NEAR_ACTORS)
+				NearActors.Resize(MAX_NEAR_ACTORS);
+			return int(NearActors.Size());
+		}
+
+		case ACSF_ListActorInfo:
+		{
+			// what: 0 tid, 1 x, 2 y, 3 z (fixed), 4 distance (units), 5 kind, 6 health, 7 class name
+			if (args[0] < 0 || args[0] >= int(NearActors.Size())) return (args[1] == 7) ? GlobalACSStrings.AddString("None") : 0;
+			const FNearActor &na = NearActors[args[0]];
+			switch (args[1])
+			{
+			case 0: return na.tid;
+			case 1: return na.x;
+			case 2: return na.y;
+			case 3: return na.z;
+			case 4: return na.dist;
+			case 5: return na.kind;
+			case 6: return na.health;
+			case 7: return GlobalACSStrings.AddString(na.cls.GetChars());
+			}
+			return 0;
+		}
 
 		case ACSF_UniqueTID:
 			return P_FindUniqueTID(argCount > 0 ? args[0] : 0, (argCount > 1 && args[1] >= 0) ? args[1] : 0);
