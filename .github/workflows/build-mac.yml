@@ -1,4 +1,5 @@
-# Builds the engine on a hosted Intel Mac. First goal: does it compile. Sound is off (NO_SOUND), so FMOD is not needed.
+# Builds the engine on a hosted Intel Mac, without sound (NO_SOUND), so FMOD is not needed.
+# The result is meant to run on a Mac that has nothing extra installed, on macOS 10.15 or newer.
 name: build-mac
 on:
   workflow_dispatch:
@@ -11,20 +12,26 @@ jobs:
   build:
     runs-on: macos-15-intel
     timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'   # the oldest macOS the program and its libraries are built for
     steps:
       - uses: actions/checkout@v4
-      # Nothing is installed with Homebrew: it has no ready-made copies for Intel Macs any more, so every install
-      # compiles from source and drags in a new CMake first. OpenSSL is already on the runner.
-      - name: Libraries
+      # Nothing is installed with Homebrew: its libraries only exist on machines that installed them too, and on
+      # Intel Macs it compiles everything from source anyway. Every library here is built from its own source.
+      - name: zstd and GLEW headers
         run: |
           command -v ninja || pip3 install --break-system-packages ninja
-          brew --prefix openssl@3 && test -d "$(brew --prefix openssl@3)/include/openssl"
           git clone -q --depth 1 --branch v1.5.7 https://github.com/facebook/zstd.git zstd-src
-          cmake -S zstd-src/build/cmake -B zstd-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_PROGRAMS=OFF
+          cmake -S zstd-src/build/cmake -B zstd-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/deps" -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_PROGRAMS=OFF
           cmake --build zstd-build --target install
           curl -sfL https://github.com/nigels-com/glew/releases/download/glew-2.2.0/glew-2.2.0.tgz | tar -xz   # the engine only needs its headers
-      # SDL is built here from its own source: Homebrew has no ready-made copy of sdl12-compat for Intel Macs and
-      # would first compile CMake itself, which takes longer than the whole engine.
+      - name: OpenSSL (static)
+        run: |
+          git clone -q --depth 1 --branch openssl-3.5.4 https://github.com/openssl/openssl.git openssl-src
+          cd openssl-src
+          ./Configure darwin64-x86_64-cc no-shared no-tests no-docs --prefix="$HOME/deps" --libdir=lib
+          make -s -j"$(sysctl -n hw.ncpu)" build_libs
+          make -s install_dev
       - name: SDL
         run: |
           git clone -q --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL.git sdl2-src
@@ -36,14 +43,56 @@ jobs:
       - name: Configure
         run: >
           cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON
-          -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-          -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DGLEW_INCLUDE_DIR="$PWD/glew-2.2.0/include" -DCMAKE_PREFIX_PATH="$HOME/sdl;$(brew --prefix)"
+          -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+          -DFORCE_INTERNAL_JPEG=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_GME=ON
+          -DOPENSSL_ROOT_DIR="$HOME/deps" -DOPENSSL_USE_STATIC_LIBS=ON
+          -DZSTD_INCLUDE_DIR="$HOME/deps/include" -DZSTD_LIBRARY="$HOME/deps/lib/libzstd.a"
+          -DGLEW_INCLUDE_DIR="$PWD/glew-2.2.0/include" -DCMAKE_PREFIX_PATH="$HOME/sdl;$HOME/deps"
       - name: Build
-        run: cmake --build build --target zdoom pk3 skulltag_actors_pk3
-      - name: Pack the result
+        shell: bash
         run: |
-          cp -R "$HOME"/sdl/lib/*.dylib build/   # the SDL libraries the engine loads
-          tar -czf doomz-engine-mac.tar.gz -C build $(cd build && ls -d *.app zandronum *.pk3 *.dylib 2>/dev/null)
+          set -o pipefail
+          cmake --build build --target zdoom pk3 skulltag_actors_pk3 2>&1 | tee build.log || {
+            grep -E "error:|Undefined symbols|ld: " build.log | head -8 | sed 's/^/::error::/'; exit 1; }
+      - name: Pack the result
+        shell: bash
+        run: |
+          mkdir package
+          cp build/zandronum build/*.pk3 package/
+          cp "$HOME/sdl/lib/libSDL-1.2.0.dylib" "$HOME/sdl/lib/libSDL2-2.0.0.dylib" package/
+          cp engine/LICENSE.txt package/
+          cd package
+          # look for the two SDL libraries beside the program, not in the build machine's folders
+          for p in $(otool -l zandronum | awk '/LC_RPATH/{f=1} f&&$1=="path"{print $2;f=0}'); do install_name_tool -delete_rpath "$p" zandronum; done
+          install_name_tool -add_rpath @executable_path zandronum
+          codesign --force -s - libSDL2-2.0.0.dylib libSDL-1.2.0.dylib zandronum
+          cat > run.command <<'R'
+          #!/bin/sh
+          cd "$(dirname "$0")" && ./zandronum "$@"
+          R
+          cat > README-MAC.txt <<'R'
+          Unofficial DoomZ test build of Zandronum for Intel Macs (Apple Silicon runs it through Rosetta). No sound. Not tested on a real Mac.
+          1. Put your own doom2.wad (or Freedoom) in this folder.
+          2. The program is not signed with an Apple developer account, so macOS blocks it at first. In Terminal, in this folder:
+                 xattr -dr com.apple.quarantine .
+          3. Double-click run.command.
+          R
+          chmod +x zandronum run.command
+      - name: Check it needs nothing extra
+        shell: bash
+        run: |
+          cd package
+          bad=0
+          for f in zandronum *.dylib; do
+            echo "== $f"; otool -L "$f" | tail -n +2
+            if otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/|@rpath/libSDL|@loader_path/|@executable_path/)'; then
+              echo "::error::$f depends on a library that other Macs will not have"; bad=1; fi
+            v=$(otool -l "$f" | awk '/LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX/{f=1} f&&($1=="minos"||$1=="version"){print $2;exit}')
+            echo "::notice::$f runs on macOS $v or newer; needs: $(otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/)' | tr '\n' ' ')"
+          done
+          exit $bad
+      - name: Archive
+        run: tar -czf doomz-engine-mac.tar.gz -C package .
       - uses: actions/upload-artifact@v4
         with:
           name: doomz-engine-mac

@@ -31,7 +31,7 @@ jobs:
           Engine only, **without sound**. No game data: you need your own `doom2.wad` or Freedoom.
 
           - **Windows (64-bit):** unzip and run `zandronum.exe`.
-          - **Mac (Intel):** untested and **not self-contained**. It needs macOS 15 or newer, and OpenSSL 3 and jpeg-turbo installed with Homebrew.
+          - **Mac (Intel; Apple Silicon through Rosetta):** untested on a real Mac. macOS 10.15 or newer, nothing else to install. See `README-MAC.txt` inside: the program is unsigned, so macOS blocks it until you allow it.
 
           Source: this repository (see `ENGINE_CHANGES.md`). Licences: the attached `LICENSE.txt` and `engine/docs/`. Also uses OpenSSL (Apache-2.0), zstd (BSD) and, on Mac, SDL (zlib).
           N
