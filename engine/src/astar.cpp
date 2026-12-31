@@ -148,7 +148,9 @@ void ASTAR_BuildNodes( void )
 	// [BB] This is certainly more memory than we want to assign for the bots...
 	if ( sizeof ( ASTARNODE_t ) * g_lNodeListSize > INT_MAX )
 	{
-		Printf ( "Unable to allocate bot nodes. Disabling bots on this map.\n");
+		// [BotWatch01] No navigation grid: an empty one, so nothing walks a null list. Scripted bots still play.
+		Printf ( "Map too large for bot navigation nodes. Bots get no engine pathfinding here.\n");
+		g_lNodeListSize = 0;
 		g_bIsInitialized = true;
 		return;
 	}
@@ -245,6 +247,16 @@ ASTARRETURNSTRUCT_t ASTAR_Path( ULONG ulPathIdx, POS_t GoalPoint, float fMaxSear
 	ASTARPATH_t				*pPath;
 
 	g_lCurrentPathIdx = ulPathIdx;
+
+	// [BotWatch01] no grid on this map: every destination is unreachable
+	if ( g_aMasterNodeList == NULL )
+	{
+		ReturnVal.bIsGoal = false;
+		ReturnVal.pNode = NULL;
+		ReturnVal.ulFlags = PF_COMPLETE;
+		ReturnVal.lTotalCost = 0;
+		return ( ReturnVal );
+	}
 
 	pPath = &g_aPaths[ulPathIdx];
 	pPath->pActor = players[ulPathIdx % MAXPLAYERS].mo;
@@ -1096,6 +1108,10 @@ static void astar_ProcessNextPathNode( ASTARPATH_t *pPath, ASTARNODE_t *pNode, L
 //
 static ASTARNODE_t *astar_GetNode( LONG lXNodeIdx, LONG lYNodeIdx )
 {
+	// No grid: the map is too large, or the last bot left. The counts below can still be set.
+	if ( g_aMasterNodeList == NULL )
+		return ( NULL );
+
 	if (( lXNodeIdx >= g_lNumHorizontalNodes ) || ( lXNodeIdx < 0 ) ||
 		( lYNodeIdx >= g_lNumVerticalNodes ) || ( lYNodeIdx < 0 ))
 	{

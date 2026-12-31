@@ -25,5 +25,6 @@ Everything after the imported Zandronum source, oldest first. `6bafa52` is the l
   - `DZ_NETVERSION` (`src/version.h`): builds from before this change and after it refuse to connect. Raise it whenever network code changes.
   - `dz_widepoint` and `vis_widen_game` are on by default and set by the server.
   - New CMake option `DZ_TESTTOOLS` (on by default): development tests and timed screenshots. The hosted builds turn it off.
+- 2026-12-31: Bots on maps too large for the pathfinding grid no longer crash the game (`astar.cpp`). They get no engine pathfinding there, so stock bots stand still; bots with their own movement script work. Also fixes a crash with `botdebug_showcosts` after the last bot leaves.
 
 From now on: one commit per feature, under `engine/`, with a message that says what it does, and a line added here.
