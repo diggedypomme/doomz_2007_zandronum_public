@@ -514,6 +514,9 @@ BEGIN_ENUM ( NetworkErrorCode )
 	// [SB] The client is using a different Zstandard dictionary than the server.
 	ENUM_ELEMENT( NETWORK_ERRORCODE_WRONGZSTDDICTIONARY ),
 
+	// [DZ] The zone transfer ticket was refused.
+	ENUM_ELEMENT( NETWORK_ERRORCODE_TRANSFERTICKET ),
+
 	ENUM_ELEMENT( NUM_NETWORK_ERRORCODES )
 }
 END_ENUM ( NetworkErrorCode )

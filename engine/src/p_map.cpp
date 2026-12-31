@@ -693,7 +693,11 @@ static int untouched(line_t *ld, FCheckPosition &tm)
 // overlaps the band (higher of the two floors) + BlockBottom .. + BlockHeight. BlockHeight 0 means no upper
 // limit (an overhang), BlockBottom 0 means no lower limit. Returns true if this actor passes: over the top
 // (*top is set, to be used as a floor) or underneath (*bottom is set, to be used as a ceiling).
-CVAR(Bool, dz_blockheight, true, CVAR_SERVERINFO)	// 0 = ignore BlockHeight and BlockBottom (stock behaviour)
+CUSTOM_CVAR(Bool, dz_blockheight, true, CVAR_SERVERINFO)	// 0 = ignore BlockHeight and BlockBottom (stock behaviour)
+{
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetGameModeLimits( );
+}
 
 static bool DZ_BlockHeightPass(line_t *ld, AActor *mo, fixed_t x, fixed_t y, fixed_t *top, fixed_t *bottom)
 {
@@ -2871,6 +2875,8 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 	while ((in = it.Next()))
 	{
 		line_t* 	li;
+		fixed_t		blockTop = FIXED_MIN, blockCeil = FIXED_MAX;	// [DZ] see PIT_CheckLine
+		bool		blocks;
 
 		if (!in->isaline)
 		{
@@ -2890,16 +2896,18 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 			}
 			goto isblocking;
 		}
-		if ((li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) && !DZ_BlockHeightPass(li, slidemo, slidemo->x, slidemo->y, NULL, NULL))
-		{
-			goto isblocking;
-		}
+		// [DZ] The height limit applies to every kind of blocking, as it does in PIT_CheckLine.
+		blocks = (li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) != 0;
 		if (li->flags & ML_BLOCK_PLAYERS && slidemo->player != NULL)
 		{
-			goto isblocking;
+			blocks = true;
 		}
 		if (li->flags & ML_BLOCKMONSTERS && !((slidemo->flags3 & MF3_NOBLOCKMONST)
 			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
+		{
+			blocks = true;
+		}
+		if (blocks && !DZ_BlockHeightPass(li, slidemo, slidemo->x, slidemo->y, &blockTop, &blockCeil))
 		{
 			goto isblocking;
 		}
@@ -2907,6 +2915,11 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 		// set openrange, opentop, openbottom
 		P_LineOpening(open, slidemo, li, it.Trace().x + FixedMul(it.Trace().dx, in->frac),
 			it.Trace().y + FixedMul(it.Trace().dy, in->frac));
+
+		// [DZ] When passing over or under the wall, its edge is the floor or the ceiling.
+		if (blockTop > open.bottom) open.bottom = blockTop;
+		if (blockCeil < open.top) open.top = blockCeil;
+		open.range = open.top - open.bottom;
 
 		if (open.range < slidemo->height)
 			goto isblocking;				// doesn't fit

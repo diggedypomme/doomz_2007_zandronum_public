@@ -33,6 +33,8 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "network.h"
+#include "sv_commands.h"
 #include "p_local.h"
 #include "c_cvars.h"
 #include "p_3dmidtex.h"
@@ -72,15 +74,19 @@ fixed_t P_AproxDistance (fixed_t dx, fixed_t dy)
 }
 
 // [visdiag]
-bool dz_widepoint_active;
-CUSTOM_CVAR(Bool, dz_widepoint, false, 0)
+bool dz_widepoint_active = true;
+CUSTOM_CVAR(Bool, dz_widepoint, true, CVAR_SERVERINFO)
 {
 	dz_widepoint_active = self;
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetGameModeLimits( );
 }
-bool vis_widen_game_active;
-CUSTOM_CVAR(Bool, vis_widen_game, false, 0)
+bool vis_widen_game_active = true;
+CUSTOM_CVAR(Bool, vis_widen_game, true, CVAR_SERVERINFO)
 {
 	vis_widen_game_active = self;
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetGameModeLimits( );
 }
 
 fixed_t VisSatDelta (fixed_t to, fixed_t from)

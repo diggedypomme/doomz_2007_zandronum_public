@@ -89,7 +89,11 @@ CVAR (Bool, cl_noprediction, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 // [Nash] FOV cvar setting
 // [AK] Don't sync FOV to other clients.
+#ifndef DZ_NO_TESTTOOLS
 CVAR(Bool, dz_choptest, false, 0)
+#else
+static const bool dz_choptest = false;
+#endif
 CUSTOM_CVAR(Float, fov, 90.f, CVAR_ARCHIVE | CVAR_USERINFO | CVAR_UNSYNCED_USERINFO | CVAR_NOINITCALL)
 {
 	player_t *p = &players[consoleplayer];

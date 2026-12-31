@@ -113,8 +113,15 @@ void FGLRenderer::Initialize()
 	//mThreadManager = new FGLThreadManager;
 }
 
+void SkyRelease();
+void RainRelease();
+void LensRelease();
+
 FGLRenderer::~FGLRenderer() 
 {
+	SkyRelease();
+	RainRelease();
+	LensRelease();
 	gl_CleanModelData();
 	gl_DeleteAllAttachedLights();
 	FMaterial::FlushAll();

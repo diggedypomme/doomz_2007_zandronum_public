@@ -36,6 +36,11 @@ endif( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" S
 
 option( DYN_FLUIDSYNTH "Dynamically load fluidsynth" ON )
 
+option( DZ_TESTTOOLS "Include the DoomZ development tests" ON )
+if( NOT DZ_TESTTOOLS )
+	add_definitions( -DDZ_NO_TESTTOOLS )
+endif()
+
 if( CMAKE_SIZEOF_VOID_P MATCHES "8" )
 	set( X64 64 )
 endif( CMAKE_SIZEOF_VOID_P MATCHES "8" )

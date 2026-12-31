@@ -122,6 +122,7 @@ extern int bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected;
 extern int bspdiag_subsectors, bspdiag_subsectors_map_rejected;
 extern int bspdiag_segs, bspdiag_seg_backfaces, bspdiag_seg_clip_rejected;
 extern int bspdiag_seg_no_sidedef, bspdiag_peak_clip_ranges;
+extern int bspdiag_count_ranges;	// counting them is slow: above 0 only while the statistic is shown
 
 void ResetProfilingData();
 void CheckBench();

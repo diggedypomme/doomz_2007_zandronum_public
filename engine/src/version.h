@@ -80,7 +80,10 @@ int GetRevisionNumber();
 // [BB] Use the revision number to automatically make builds from
 // different revisions incompatible. Skulltag only uses one byte
 // to transfer NETGAMEVERSION, so we need to limit its value to [0,255].
-#define NETGAMEVERSION (GetRevisionNumber() % 256)
+// [DZ] Builds from the source archive all have revision 0, so they could never be told apart.
+// Raise DZ_NETVERSION by hand whenever the protocol, movement or synced settings change.
+#define DZ_NETVERSION 1
+#define NETGAMEVERSION (( GetRevisionNumber() + DZ_NETVERSION ) % 256)
 
 // Version stored in the ini's [LastRun] section.
 // Bump it if you made some configuration change that you want to

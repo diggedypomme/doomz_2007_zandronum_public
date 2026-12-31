@@ -62,6 +62,15 @@
 #include "gl/utility/gl_clock.h"
 #include "gl/utility/gl_templates.h"
 #include "gl/utility/gl_geometric.h"
+// shader sky (gl_dzsky.h, in gl_skydome.cpp)
+EXTERN_CVAR(Int, dz_sky)
+bool SkyShader();
+void SkyDraw(float style, float fade);
+float SkyFade();
+void SkyOrbs();
+void SkyOrbsRestore();
+void RainWindow();
+extern bool sky_in_room;
 // [AK] New #includes.
 #include "c_console.h"
 
@@ -610,7 +619,9 @@ CVAR(Float, dz_tiltpitch, 0.f, 0)		// positive = nose down
 CVAR(Float, dz_tiltroll, 0.f, 0)
 CVAR(Bool, dz_tiltfix, true, 0)
 CVAR(Bool, dz_tiltvehicle, true, 0)	// add the bound vehicle's own pitch, and the roll carried by its marker actor (tid + 3000), to the window tilt
+#ifndef DZ_NO_TESTTOOLS
 CVAR(Bool, dz_tiltab, false, 0)		// test: draw each tilted pass twice (clip fix off, on) and log what each submits
+#endif
 extern int dz_tiltfixforce;		// widen the horizontal clip in tilted passes	// honour VehicleViewpoint bindings
 CVAR(Bool, vv_log, false, 0)		// print one line per skybox pass
 
@@ -664,6 +675,12 @@ void GLSkyboxPortal::DrawContents()
 		ClearScreen();
 		return;
 	}
+
+	// [sky test] the sky room itself (not a vehicle's window view)
+	const PClass *windowclass = DZ_VehicleViewpointClass();
+	const bool skyroom = dz_sky && gl_fixedcolormap == CM_DEFAULT && !(windowclass != NULL && origin->IsKindOf(windowclass)) && SkyShader();
+	const float skyfade = skyroom ? SkyFade() : 0.f;
+	const bool ownroom = !(windowclass != NULL && origin->IsKindOf(windowclass));
 
 	// [DoomZ vehicle view] A VehicleViewpoint bound to a vehicle TID draws the
 	// world from that vehicle's interpolated pose. A binding whose vehicle is
@@ -785,6 +802,7 @@ void GLSkyboxPortal::DrawContents()
 			int(eyesector - sectors), dz_vvpass.excludeActor != NULL ? dz_vvpass.excludeActor->tid : 0, dz_vvpass.excludeGroup);
 	}
 
+	if (ownroom) SkyOrbs();
 	GLRenderer->mViewActor = origin;
 
 	// [Tilt01] a bound window pass may be tilted; ordinary nested skyboxes inherit the state
@@ -823,6 +841,7 @@ void GLSkyboxPortal::DrawContents()
 	SaveMapSection();
 	currentmapsection[mapsection>>3] |= 1 << (mapsection & 7);
 
+#ifndef DZ_NO_TESTTOOLS
 	if (dz_tiltab && GLRenderer->mTiltActive && vehicle != NULL)
 	{
 		int res[2][3];
@@ -840,7 +859,24 @@ void GLSkyboxPortal::DrawContents()
 			gl_frameCount, gametic, GLRenderer->mTiltPitch, GLRenderer->mTiltRoll, res[0][0], res[0][1], res[0][2], res[1][0], res[1][1], res[1][2]);
 	}
 	else
+#endif
 		GLRenderer->DrawScene();
+	if (ownroom) SkyOrbsRestore();
+	if (vehicle != NULL) RainWindow();
+	if (skyroom && skyfade > 0.f)        // day and dusk: over the room; at night the room is left as it is
+	{
+		GLRenderer->SetupView(0, 0, 0, viewangle, !!(MirrorFlag&1), !!(PlaneMirrorFlag&1));
+		sky_in_room = true;
+		if (dz_sky == 3) { SkyDraw(31.f, skyfade); SkyDraw(32.f, skyfade); }
+		else SkyDraw(float(dz_sky), skyfade);
+	}
+	if (skyroom && skyfade < 1.f)
+	{
+		GLRenderer->SetupView(0, 0, 0, viewangle, !!(MirrorFlag&1), !!(PlaneMirrorFlag&1));
+		sky_in_room = true;
+		SkyDraw(33.f, 1.f - skyfade);
+	}
+	sky_in_room = false;
 	origin->flags&=~MF_JUSTHIT;
 	inskybox=false;
 	GLRenderer->mTiltActive = savedTiltActive;

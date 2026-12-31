@@ -74,6 +74,14 @@
 #include "gl/scene/gl_vehicleview.h"
 #include "c_console.h"
 #include "gl/shaders/gl_shader.h"
+#include "r_sky.h"
+#include "p_3dfloors.h"
+#include "w_wad.h"
+#include "sc_man.h"
+#include "g_game.h"
+static void RainScreen();
+void LensCapture();
+float SkyHour();
 #include "gl/textures/gl_material.h"
 #include "gl/utility/gl_clock.h"
 #include "gl/utility/gl_convert.h"
@@ -91,12 +99,15 @@ CVAR(Bool, gl_texture, true, 0)
 // [visdiag] Visibility diagnostics. All default off; counters are in rendered frames.
 CVAR(Bool, vis_clear, false, 0)			// clear colour buffer to magenta every frame
 CVAR(Int, vis_logframe, 0, 0)			// log seg cull data on the Nth rendered frame from now
-CVAR(Int, vis_shotframe, 0, 0)			// take a screenshot on the Nth rendered frame from now
-CVAR(String, vis_shotname, "", 0)		// screenshot file name
-CVAR(Int, vis_quitframe, 0, 0)			// quit on the Nth rendered frame from now
+#ifndef DZ_NO_TESTTOOLS
+// Scripts may not set these: a screenshot can overwrite files, and quitting is the player's choice.
+CVAR(Int, vis_shotframe, 0, CVAR_NOSETBYACS)	// take a screenshot on the Nth rendered frame from now
+CVAR(String, vis_shotname, "", CVAR_NOSETBYACS)	// screenshot file name
+CVAR(Int, vis_quitframe, 0, CVAR_NOSETBYACS)	// quit on the Nth rendered frame from now
 CVAR(Int, vis_benchwarm, 0, 0)			// frames to skip before measuring
 CVAR(Int, vis_bench, 0, 0)				// frames to measure (glFinish each frame)
 CVAR(String, vis_benchtag, "", 0)		// label printed with bench results
+#endif
 CVAR(Bool, gl_no_skyclear, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 // [BB] Don't allow this in release builds.
 CVAR(Float, gl_mask_threshold, 0.5f,CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_DEBUGONLY)
@@ -852,6 +863,9 @@ void FGLRenderer::EndDrawScene(sector_t * viewsector)
 	framebuffer->Begin2D(false);
 
 	ResetViewport();
+	SkyHour();
+	RainScreen();
+	LensCapture();
 	// [BB] Only draw the sprites if we didn't render a HUD model before.
 	if ( renderHUDModel == false )
 	{
@@ -875,6 +889,8 @@ void FGLRenderer::EndDrawScene(sector_t * viewsector)
 //
 //-----------------------------------------------------------------------------
 
+#include "gl/scene/gl_rain.h"
+
 void FGLRenderer::ProcessScene(bool toscreen)
 {
 	FDrawInfo::StartDrawInfo();
@@ -884,7 +900,9 @@ void FGLRenderer::ProcessScene(bool toscreen)
 	int mapsection = R_PointInSubsector(viewx, viewy)->mapsection;
 	memset(&currentmapsection[0], 0, currentmapsection.Size());
 	currentmapsection[mapsection>>3] |= 1 << (mapsection & 7);
+	if (dz_rainbench) { glFinish(); RainFrameStart = RainNow(); }
 	DrawScene(toscreen);
+	RainWorld();
 	FDrawInfo::EndDrawInfo();
 
 }
@@ -1039,6 +1057,7 @@ int crashoutTic = 0;
 #include <chrono>
 #include <vector>
 #include <algorithm>
+#ifndef DZ_NO_TESTTOOLS
 static std::vector<double> vis_cpu, vis_total, vis_interval;
 static std::chrono::high_resolution_clock::time_point vis_last;
 static bool vis_have_last;
@@ -1048,8 +1067,8 @@ static double vv_scenes_sum, vv_vpasses_sum, vv_hidden_sum;
 
 // [DoomZ vehicle view] Frame log and timed screenshots for vehicle runs.
 EXTERN_CVAR(Bool, vv_log)
-CVAR(String, vv_shots, "", 0)		// space separated level.time tics to capture
-CVAR(String, vv_shotprefix, "vv", 0)	// screenshot path prefix (no extension)
+CVAR(String, vv_shots, "", CVAR_NOSETBYACS)		// space separated level.time tics to capture
+CVAR(String, vv_shotprefix, "vv", CVAR_NOSETBYACS)	// screenshot path prefix (no extension)
 static FString vv_shots_parsed;
 static TArray<int> vv_shot_tics;
 static unsigned vv_shot_next;
@@ -1117,14 +1136,18 @@ static void VVShots()
 	vv_shot_level = level.time;
 	if (vv_shot_next < vv_shot_tics.Size() && level.time >= vv_shot_tics[vv_shot_next])
 	{
-		FString cmd;
-		cmd.Format("screenshot \"%s_%05d.png\"", *vv_shotprefix, vv_shot_tics[vv_shot_next]);
-		AddCommandString(cmd.LockBuffer());
-		cmd.UnlockBuffer();
+		// The name goes straight to the screenshot code: in a console command it could carry other commands.
+		FString name;
+		name.Format("%s_%05d.png", *vv_shotprefix, vv_shot_tics[vv_shot_next]);
+		G_ScreenShot(name.LockBuffer());
+		name.UnlockBuffer();
 		Printf("VVSHOT tic=%d level=%d file=%s_%05d.png\n", gametic, level.time, *vv_shotprefix, vv_shot_tics[vv_shot_next]);
 		vv_shot_next++;
 	}
 }
+#else
+EXTERN_CVAR(Bool, vv_log)
+#endif
 
 static void VisCountdown(FIntCVar &cv, bool &fire)
 {
@@ -1136,6 +1159,7 @@ static void VisCountdown(FIntCVar &cv, bool &fire)
 	}
 }
 
+#ifndef DZ_NO_TESTTOOLS
 static double VisPct(std::vector<double> v, double p)
 {
 	if (v.empty()) return 0;
@@ -1143,15 +1167,19 @@ static double VisPct(std::vector<double> v, double p)
 	size_t i = size_t(p * (v.size() - 1) + 0.5);
 	return v[i];
 }
+#endif
 
 void FGLRenderer::RenderView (player_t* player)
 {
 	// [visdiag] frame-selected actions
 	auto vis_t0 = std::chrono::high_resolution_clock::now();
-	bool vis_dolog, vis_doshot, vis_doquit;
+	bool vis_dolog;
 	VisCountdown(vis_logframe, vis_dolog);
+#ifndef DZ_NO_TESTTOOLS
+	bool vis_doshot, vis_doquit;
 	VisCountdown(vis_shotframe, vis_doshot);
 	VisCountdown(vis_quitframe, vis_doquit);
+#endif
 	vis_log_active = vis_dolog;
 	extern int dz_rooms[3]; for(int i=0;i<3;i++) dz_rooms[i]=0;
 	extern int dz_tiers[6]; for(int j=0;j<6;j++) dz_tiers[j]=0;
@@ -1263,6 +1291,7 @@ void FGLRenderer::RenderView (player_t* player)
 			bspdiag_seg_backfaces, bspdiag_seg_clip_rejected, bspdiag_seg_no_sidedef, vis_sprites_processed, vis_sprites_culled);
 		vis_log_active = false;
 	}
+#ifndef DZ_NO_TESTTOOLS
 	if (vis_bench > 0)
 	{
 		auto t1 = std::chrono::high_resolution_clock::now();
@@ -1307,6 +1336,7 @@ void FGLRenderer::RenderView (player_t* player)
 		vis_last = vis_t0;
 		vis_have_last = true;
 	}
+#endif
 	if (vv_log)
 	{
 		Printf("VVFRAME f=%d tic=%d level=%d frac=%.4f view=(%.3f,%.3f,%.3f) ang=%.4f scenes=%d skypasses=%d vpasses=%d hidden=%d sprites=%d trees=%d,%d,%d ms=%.4f\n",
@@ -1315,20 +1345,21 @@ void FGLRenderer::RenderView (player_t* player)
 			dz_vv_scenes, dz_vv_skypasses, dz_vv_vpasses, dz_vv_hidden, vis_sprites_processed, dz_tiers[0], dz_tiers[1], dz_tiers[2],
 			std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - vis_t0).count());
 	}
+#ifndef DZ_NO_TESTTOOLS
 	if (*vv_shots) VVShots();
 	VVBenchFrame(vis_t0);
 	if (vis_doshot)
 	{
-		FString cmd;
-		cmd.Format("screenshot \"%s\"", *vis_shotname);
-		AddCommandString(cmd.LockBuffer());
-		cmd.UnlockBuffer();
+		FString name = *vis_shotname;
+		G_ScreenShot(name.LockBuffer());
+		name.UnlockBuffer();
 	}
 	if (vis_doquit)
 	{
 		static char quitcmd[] = "quit";
 		AddCommandString(quitcmd);
 	}
+#endif
 }
 
 //===========================================================================

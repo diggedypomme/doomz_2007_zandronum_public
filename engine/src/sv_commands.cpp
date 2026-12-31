@@ -2582,6 +2582,10 @@ void SERVERCOMMANDS_SetGameModeLimits( ULONG ulPlayerExtra, ServerCommandFlags f
 	command.addFloat( sv_minfov );
 	// [RK] Send in the maximum FOV.
 	command.addFloat( sv_maxfov );
+	// [DZ] Settings that change movement and distances.
+	command.addByte( dz_blockheight );
+	command.addByte( dz_widepoint );
+	command.addByte( vis_widen_game );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

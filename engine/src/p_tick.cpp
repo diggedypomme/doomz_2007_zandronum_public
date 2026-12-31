@@ -85,6 +85,7 @@ bool P_CheckTickerPaused ()
 #include "c_cvars.h"
 #include "r_utility.h"
 #include <math.h>
+#ifndef DZ_NO_TESTTOOLS
 CVAR(Int, vis_actorlog, 0, 0)
 
 static void VisActorProbe ()
@@ -110,13 +111,17 @@ static void VisActorProbe ()
 			tdist, adist / 65536.0, adist2 / 65536.0, ta, ea, int(sight), int(mo->target == pmo), mo->health);
 	}
 }
+#endif
 
 void P_Ticker (void)
 {
 	int i;
 	ULONG	ulIdx;
 
-	if (vis_actorlog > 0 && level.time % vis_actorlog == 0) VisActorProbe ();
+#ifndef DZ_NO_TESTTOOLS
+	// Not for clients: it would tell a player where every monster is.
+	if (vis_actorlog > 0 && !NETWORK_InClientMode() && level.time % vis_actorlog == 0) VisActorProbe ();
+#endif
 
 	// [BC] Don't run this if the server is lagging.
 	if ( NETWORK_InClientMode() )

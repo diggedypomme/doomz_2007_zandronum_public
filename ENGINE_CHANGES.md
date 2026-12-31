@@ -18,5 +18,12 @@ Everything after the imported Zandronum source, oldest first. `6bafa52` is the l
 - `96827e6` 2026-12-21: DirectHop01: move players between zone servers (dz_hop, DzHop command)
 - `e41947e` 2026-12-21: Items01: GetPickupTID ACS function (ACSF 720), so a dropped gun keeps its rounds
 - 2026-12-21: Windows can be built without sound (`NO_SOUND` option in `engine/src/CMakeLists.txt`), so FMOD is not needed.
+- 2026-12-31: Shader sky, weather and rain (`gl_dzsky.h`, `gl_rain.h`) and a scope lens.
+- 2026-12-31: Review fixes:
+  - `Sector_SetVertexSlope` (155) and the `slopecapture` command from the entries above are **removed**.
+  - Fixes to the server hop (slow loads, reused tickets, player identity, disconnecting) and to map scripts running blocked console commands.
+  - `DZ_NETVERSION` (`src/version.h`): builds from before this change and after it refuse to connect. Raise it whenever network code changes.
+  - `dz_widepoint` and `vis_widen_game` are on by default and set by the server.
+  - New CMake option `DZ_TESTTOOLS` (on by default): development tests and timed screenshots. The hosted builds turn it off.
 
 From now on: one commit per feature, under `engine/`, with a message that says what it does, and a line added here.

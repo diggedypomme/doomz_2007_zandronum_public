@@ -70,6 +70,8 @@ FString	DATABASE_GetEntry ( const char *Namespace, const char *EntryName );
 bool	DATABASE_EntryExists ( const char *Namespace, const char *EntryName );
 void	DATABASE_DeleteEntry ( const char *Namespace, const char *EntryName );
 void	DATABASE_SaveSetEntry ( const char *Namespace, const char *EntryName, const char *EntryValue );
+bool	DATABASE_SetEntries ( const char *Namespace, const char *const *EntryNames, const char *const *EntryValues, const int Count );
+bool	DATABASE_DeleteNamespaces ( const char *Pattern );
 void	DATABASE_SaveSetEntryInt ( const char *Namespace, const char *EntryName, int EntryValue );
 FString	DATABASE_SaveGetEntry ( const char *Namespace, const char *EntryName );
 void	DATABASE_SaveIncrementEntryInt ( const char *Namespace, const char *EntryName, int Increment );

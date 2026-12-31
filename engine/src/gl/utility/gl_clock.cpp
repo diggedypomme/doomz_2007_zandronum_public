@@ -31,6 +31,7 @@ int bspdiag_nodes, bspdiag_bbox_tests, bspdiag_bbox_rejected;
 int bspdiag_subsectors, bspdiag_subsectors_map_rejected;
 int bspdiag_segs, bspdiag_seg_backfaces, bspdiag_seg_clip_rejected;
 int bspdiag_seg_no_sidedef, bspdiag_peak_clip_ranges;
+int bspdiag_count_ranges;
 
 double		gl_SecondsPerCycle = 1e-8;
 double		gl_MillisecPerCycle = 1e-5;		// 100 MHz
@@ -107,6 +108,7 @@ void ResetProfilingData()
 	bspdiag_subsectors=bspdiag_subsectors_map_rejected=0;
 	bspdiag_segs=bspdiag_seg_backfaces=bspdiag_seg_clip_rejected=0;
 	bspdiag_seg_no_sidedef=bspdiag_peak_clip_ranges=0;
+	if (bspdiag_count_ranges > 0) bspdiag_count_ranges--;
 }
 
 //-----------------------------------------------------------------------------
@@ -168,6 +170,7 @@ ADD_STAT(renderstats)
 ADD_STAT(bspdiagnostics)
 {
 	FString out;
+	bspdiag_count_ranges = 10;		// keep counting for the next few frames
 	out.AppendFormat("BSP nodes: %d, box tests: %d, rejected: %d\n"
 		"Subsectors reached: %d, map-section rejected: %d\n"
 		"Segments: %d, backface: %d, angle-clipped: %d, minisegs: %d\n"

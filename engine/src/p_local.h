@@ -234,6 +234,10 @@ typedef bool (*traverser_t) (intercept_t *in);
 fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
 // [visdiag] vis_widen_game: widen actor-to-actor deltas (64-bit) and saturate distances at FIXED_MAX.
 extern bool vis_widen_game_active;
+// [DZ] Sent to clients with the game mode limits, because both sides must agree on them.
+EXTERN_CVAR (Bool, dz_blockheight)
+EXTERN_CVAR (Bool, dz_widepoint)
+EXTERN_CVAR (Bool, vis_widen_game)
 fixed_t P_AproxDistance2 (const AActor *a, const AActor *b);	// distance from a to b
 fixed_t VisSatDelta (fixed_t to, fixed_t from);					// to - from, saturated to fixed range when widened
 
@@ -667,8 +671,6 @@ FPolyObj *PO_GetPolyobj(int polyNum);
 bool P_AlignFlat (int linenum, int side, int fc);
 void P_SetSlope (secplane_t *plane, bool setCeil, int xyangi, int zangi,
 	fixed_t x, fixed_t y, fixed_t z);
-bool P_SetSectorVertexSlope (int tag, bool ceiling, int height1, int height2,
-    int height3);
 
 // [BB] Moved here from po_man.cpp
 class DPolyAction : public DThinker

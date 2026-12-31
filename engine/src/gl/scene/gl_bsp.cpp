@@ -161,7 +161,7 @@ static void AddLine (seg_t *seg)
 	if (!seg->backsector)
 	{
 		clipper.SafeAddClipRange(startAngle, endAngle);
-		bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
+		if (bspdiag_count_ranges > 0) bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
 	}
 	else if (!(seg->sidedef->Flags & WALLF_POLYOBJ))	// Two-sided polyobjects never obstruct the view
 	{
@@ -186,7 +186,7 @@ static void AddLine (seg_t *seg)
 			if (gl_CheckClip(seg->sidedef, currentsector, backsector))
 			{
 				clipper.SafeAddClipRange(startAngle, endAngle);
-				bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
+				if (bspdiag_count_ranges > 0) bspdiag_peak_clip_ranges = MAX(bspdiag_peak_clip_ranges, clipper.CountRanges());
 			}
 		}
 	}

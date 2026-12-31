@@ -26,6 +26,7 @@ class FShader
 	unsigned int hFragProg;
 
 	int timer_index;
+	int view_index, screen_index;   // [lens] dzview and dzscreen
 	int desaturation_index;
 	int fogenabled_index;
 	int texturemode_index;
@@ -61,6 +62,7 @@ public:
 		currentfogcolor = 0;
 
 		timer_index = -1;
+		view_index = screen_index = -1;
 		desaturation_index = -1;
 		fogenabled_index = -1;
 		texturemode_index = -1;

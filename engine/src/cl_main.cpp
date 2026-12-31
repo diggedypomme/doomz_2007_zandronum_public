@@ -1761,6 +1761,10 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 				szErrorString = "A different Zstandard dictionary is being used by the server.";
 				break;
+			case NETWORK_ERRORCODE_TRANSFERTICKET:
+
+				szErrorString = "The server refused your zone ticket. Join again from the launcher.";
+				break;
 			default:
 
 				szErrorString.Format( "Unknown error code: %d!\n\nYour version may be different. Please check http://www." DOMAIN_NAME "/ for updates.", static_cast<unsigned int> (ulErrorCode) );
@@ -6341,6 +6345,14 @@ static void client_SetGameModeLimits( BYTESTREAM_s *pByteStream )
 	// [RK] Read in, and set the value for sv_maxfov.
 	Value.Float = pByteStream->ReadFloat();
 	sv_maxfov.ForceSet( Value, CVAR_Float );
+
+	// [DZ] These change movement and distances, so the prediction needs the server's values.
+	Value.Bool = !!pByteStream->ReadByte();
+	dz_blockheight.ForceSet( Value, CVAR_Bool );
+	Value.Bool = !!pByteStream->ReadByte();
+	dz_widepoint.ForceSet( Value, CVAR_Bool );
+	Value.Bool = !!pByteStream->ReadByte();
+	vis_widen_game.ForceSet( Value, CVAR_Bool );
 }
 
 //*****************************************************************************
@@ -6819,6 +6831,10 @@ void ServerCommands::SetSectorCeilingPlane::Execute()
 //
 void ServerCommands::SetSectorFloorPlaneSlope::Execute()
 {
+	// [DZ] A vertical plane can't be a floor, and would divide by zero below.
+	if ( c == 0 )
+		return;
+
 	sector->floorplane.a = a;
 	sector->floorplane.b = b;
 	sector->floorplane.c = c;
@@ -6829,6 +6845,9 @@ void ServerCommands::SetSectorFloorPlaneSlope::Execute()
 //
 void ServerCommands::SetSectorCeilingPlaneSlope::Execute()
 {
+	if ( c == 0 )
+		return;
+
 	sector->ceilingplane.a = a;
 	sector->ceilingplane.b = b;
 	sector->ceilingplane.c = c;
@@ -9912,6 +9931,9 @@ CCMD( disconnect )
 	// [AK] This function may not be used by ConsoleCommand.
 	if ( ACS_IsCalledFromConsoleCommand( ))
 		return;
+
+	// [DZ] Leaving by hand also calls off a zone transfer, even between two servers.
+	DZHOP_ClientCancel( );
 
 	// Nothing to do if we're not in client mode!
 	if ( NETWORK_GetState( ) != NETSTATE_CLIENT )

@@ -1812,6 +1812,9 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 	// Update this client's state. He's in the game now!
 	g_aClients[g_lCurrentClient].State = CLS_SPAWNED;
 
+	// [DZ] The player is in, so the ticket must not work a second time.
+	DZHOP_ServerSpawned( g_lCurrentClient );
+
 	// [RC] Update clients using the RCON utility.
 	SERVER_RCON_UpdateInfo( SVRCU_PLAYERDATA );
 
@@ -2152,10 +2155,12 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 		if ( DZHOP_ServerClaim( lClient, dzTicket, g_aClients[lClient].Address, dzReason ) == false )
 		{
 			Printf( "DZHOP reject t=%lld slot=%d reason=%s\n", DZHOP_NowMs( ), static_cast<int>( lClient ), dzReason.GetChars( ));
+			// A busy database is not the player's fault: say nothing, and the client's next resend tries again.
 			// SERVER_ClientError would ignore the whole IP (any port) for ten seconds: behind one NAT
 			// address that blocks every other player's hop into this zone. Refuse just this connection;
 			// DZHOP_ServerClaim throttles repeated failures per IP itself.
-			SERVER_ConnectionError( g_aClients[lClient].Address, "Transfer ticket rejected.", NETWORK_ERRORCODE_WRONGPASSWORD );
+			if ( DZHOP_ServerShouldRetry( dzReason ) == false )
+				SERVER_ConnectionError( g_aClients[lClient].Address, "Transfer ticket rejected.", NETWORK_ERRORCODE_TRANSFERTICKET );
 			SERVER_DisconnectClient( lClient, false, false, LEAVEREASON_ERROR );
 			return;
 		}

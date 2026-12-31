@@ -270,12 +270,16 @@ struct FSectorTagItem
 static TArray<FSectorTagItem> SectorMoreIDs;
 static TArray<FSectorTagItem> SectorTagItems;
 static TArray<int> SectorTagHashFirst;
+static TArray<int> SectorTagFirst;		// where each sector's items start; one extra entry at the end
+static int SectorTagLast = -1;			// the item P_FindSectorFromTag returned last
 
 void P_ClearSectorTags ()
 {
 	SectorMoreIDs.Clear();
 	SectorTagItems.Clear();
 	SectorTagHashFirst.Clear();
+	SectorTagFirst.Clear();
+	SectorTagLast = -1;
 }
 
 void P_AddSectorTag (int sector, int tag)
@@ -283,9 +287,10 @@ void P_AddSectorTag (int sector, int tag)
 	if (tag == 0)
 		return;
 
-	for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
+	// The map loader adds one sector's tags after another, so only the end of the list can hold a duplicate.
+	for (int i = int(SectorMoreIDs.Size()) - 1; i >= 0 && SectorMoreIDs[i].sector == sector; --i)
 	{
-		if (SectorMoreIDs[i].sector == sector && SectorMoreIDs[i].tag == tag)
+		if (SectorMoreIDs[i].tag == tag)
 			return;
 	}
 
@@ -302,6 +307,17 @@ bool P_SectorHasTag (const sector_t *sector, int tag)
 		return true;
 
 	const int sectorIndex = int(sector - sectors);
+	if (SectorTagFirst.Size() == (unsigned int)numsectors + 1)
+	{
+		// The first item is the primary tag, checked above.
+		for (int i = SectorTagFirst[sectorIndex] + 1; i < SectorTagFirst[sectorIndex + 1]; ++i)
+		{
+			if (SectorTagItems[i].tag == tag)
+				return true;
+		}
+		return false;
+	}
+	// The lists are not built yet.
 	for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
 	{
 		if (SectorMoreIDs[i].sector == sectorIndex && SectorMoreIDs[i].tag == tag)
@@ -313,26 +329,34 @@ bool P_SectorHasTag (const sector_t *sector, int tag)
 void P_InitSectorTagLists ()
 {
 	SectorTagItems.Clear();
+	SectorTagLast = -1;
 	SectorTagHashFirst.Resize(numsectors);
+	SectorTagFirst.Resize(numsectors + 1);
+	TArray<int> more;		// first extra tag of each sector; the rest are chained in map order
+	more.Resize(numsectors);
 	for (int i = 0; i < numsectors; ++i)
-		SectorTagHashFirst[i] = -1;
+		SectorTagHashFirst[i] = more[i] = -1;
+	for (int i = int(SectorMoreIDs.Size()) - 1; i >= 0; --i)
+	{
+		SectorMoreIDs[i].nexttag = more[SectorMoreIDs[i].sector];
+		more[SectorMoreIDs[i].sector] = i;
+	}
 
 	// Store associations in ascending sector order. Hashing from the end below
 	// then preserves the iteration order used by the original sector tag hash.
 	for (int sector = 0; sector < numsectors; ++sector)
 	{
 		FSectorTagItem primary = { sector, sectors[sector].tag, -1 };
+		SectorTagFirst[sector] = SectorTagItems.Size();
 		SectorTagItems.Push(primary);
 
-		for (unsigned int i = 0; i < SectorMoreIDs.Size(); ++i)
+		for (int i = more[sector]; i >= 0; i = SectorMoreIDs[i].nexttag)
 		{
-			if (SectorMoreIDs[i].sector == sector &&
-				SectorMoreIDs[i].tag != sectors[sector].tag)
-			{
+			if (SectorMoreIDs[i].tag != sectors[sector].tag)
 				SectorTagItems.Push(SectorMoreIDs[i]);
-			}
 		}
 	}
+	SectorTagFirst[numsectors] = SectorTagItems.Size();
 
 	for (int i = (int)SectorTagItems.Size() - 1; i >= 0; --i)
 	{
@@ -356,11 +380,19 @@ int P_FindSectorFromTag (int tag, int start)
 	if (numsectors == 0 || SectorTagHashFirst.Size() != (unsigned int)numsectors)
 		return -1;
 
-	int item = SectorTagHashFirst[(unsigned int)tag % (unsigned int)numsectors];
+	// Callers loop with the last result as the new start, so carry on from there when possible.
+	int item;
+	if (SectorTagLast >= 0 && SectorTagItems[SectorTagLast].sector == start && SectorTagItems[SectorTagLast].tag == tag)
+		item = SectorTagItems[SectorTagLast].nexttag;
+	else
+		item = SectorTagHashFirst[(unsigned int)tag % (unsigned int)numsectors];
 	while (item >= 0)
 	{
 		if (SectorTagItems[item].tag == tag && SectorTagItems[item].sector > start)
+		{
+			SectorTagLast = item;
 			return SectorTagItems[item].sector;
+		}
 		item = SectorTagItems[item].nexttag;
 	}
 	return -1;

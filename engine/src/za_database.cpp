@@ -467,6 +467,56 @@ void DATABASE_SaveSetEntry ( const char *Namespace, const char *EntryName, const
 
 //*****************************************************************************
 //
+// [DZ] Writes several entries of one namespace in a single statement: all of them or none.
+// Returns whether they were written.
+bool DATABASE_SetEntries ( const char *Namespace, const char *const *EntryNames, const char *const *EntryValues, const int Count )
+{
+	if (( DATABASE_IsAvailable ( "DATABASE_SetEntries" ) == false ) || ( Count < 1 ))
+		return false;
+
+	FString sql = "INSERT OR REPLACE INTO " TABLENAME " (Namespace, KeyName, Value, Timestamp) VALUES ";
+	for ( int i = 0; i < Count; ++i )
+		sql.AppendFormat ( "%s(?1,?%d,?%d,(%s))", i ? "," : "", 2 + i * 2, 3 + i * 2, TIMEQUERY );
+
+	sqlite3_stmt *stmt = NULL;
+	bool ok = sqlite3_prepare_v2 ( g_db, sql.GetChars(), -1, &stmt, NULL ) == SQLITE_OK;
+	if ( ok )
+	{
+		sqlite3_bind_text ( stmt, 1, Namespace, -1, SQLITE_TRANSIENT );
+		for ( int i = 0; i < Count; ++i )
+		{
+			sqlite3_bind_text ( stmt, 2 + i * 2, EntryNames[i], -1, SQLITE_TRANSIENT );
+			sqlite3_bind_text ( stmt, 3 + i * 2, EntryValues[i], -1, SQLITE_TRANSIENT );
+		}
+		ok = sqlite3_step ( stmt ) == SQLITE_DONE;
+	}
+	if ( ok == false )
+		Printf ( "Could not write \"%s\": %s\n", Namespace, sqlite3_errmsg ( g_db ) );
+	sqlite3_finalize ( stmt );
+	return ok;
+}
+
+//*****************************************************************************
+//
+// [DZ] Deletes every entry whose namespace matches a GLOB pattern. Returns whether it worked.
+bool DATABASE_DeleteNamespaces ( const char *Pattern )
+{
+	if ( DATABASE_IsAvailable ( "DATABASE_DeleteNamespaces" ) == false )
+		return false;
+
+	sqlite3_stmt *stmt = NULL;
+	bool ok = sqlite3_prepare_v2 ( g_db, "DELETE FROM " TABLENAME " WHERE Namespace GLOB ?1", -1, &stmt, NULL ) == SQLITE_OK;
+	if ( ok )
+	{
+		sqlite3_bind_text ( stmt, 1, Pattern, -1, SQLITE_TRANSIENT );
+		ok = sqlite3_step ( stmt ) == SQLITE_DONE;
+	}
+	sqlite3_finalize ( stmt );
+	return ok;
+}
+
+//*****************************************************************************
+//
 void DATABASE_SaveSetEntryInt ( const char *Namespace, const char *EntryName, int EntryValue )
 {
 	FString entryValue;

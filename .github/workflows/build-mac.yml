@@ -42,7 +42,7 @@ jobs:
           cmake --build sdl12-build --target install
       - name: Configure
         run: >
-          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON
+          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON -DDZ_TESTTOOLS=OFF
           -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
           -DFORCE_INTERNAL_JPEG=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_GME=ON
           -DOPENSSL_ROOT_DIR="$HOME/deps" -DOPENSSL_USE_STATIC_LIBS=ON

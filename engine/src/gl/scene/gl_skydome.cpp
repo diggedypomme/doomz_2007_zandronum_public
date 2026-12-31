@@ -545,6 +545,9 @@ static void RenderBox(FTextureID texno, FMaterial * gltex, float x_offset, int C
 //
 //
 //-----------------------------------------------------------------------------
+#include "p_acs.h"
+#include "gl/scene/gl_dzsky.h"
+
 void GLSkyPortal::DrawContents()
 {
 	bool drawBoth = false;
@@ -574,7 +577,13 @@ void GLSkyPortal::DrawContents()
 	glPushMatrix();
 	GLRenderer->SetupView(0, 0, 0, viewangle, !!(MirrorFlag&1), !!(PlaneMirrorFlag&1));
 
-	if (origin->texture[0] && origin->texture[0]->tex->gl_info.bSkybox)
+	const bool shaderSky = dz_sky && gl_fixedcolormap == CM_DEFAULT && SkyShader();
+	if (shaderSky && dz_sky != 3)
+	{
+		SkyDraw(float(dz_sky), 1.f);
+		gl_RenderState.EnableAlphaTest(true);
+	}
+	else if (origin->texture[0] && origin->texture[0]->tex->gl_info.bSkybox)
 	{
 		if (gl_fixedcolormap != CM_DEFAULT)
 		{						
@@ -620,6 +629,11 @@ void GLSkyPortal::DrawContents()
 			gl_RenderState.EnableTexture(true);
 			foglayer=false;
 		}
+	}
+	if (shaderSky && dz_sky == 3)
+	{
+		SkyDraw(31.f, 1.f);
+		SkyDraw(32.f, 1.f);
 	}
 	glPopMatrix();
 	glset.lightmode = oldlightmode;

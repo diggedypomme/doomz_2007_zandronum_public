@@ -48,6 +48,7 @@
 #include "v_palette.h"
 #include "sc_man.h"
 #include "cmdlib.h"
+#include "r_utility.h"
 
 #include "gl/system/gl_interface.h"
 #include "gl/data/gl_data.h"
@@ -172,6 +173,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char * 
 			Printf("Init Shader '%s':\n%s\n", name, error.GetChars());
 		}
 		timer_index = glGetUniformLocation(hShader, "timer");
+		view_index = glGetUniformLocation(hShader, "dzview");
+		screen_index = glGetUniformLocation(hShader, "dzscreen");
 		desaturation_index = glGetUniformLocation(hShader, "desaturation_factor");
 		fogenabled_index = glGetUniformLocation(hShader, "fogenabled");
 		texturemode_index = glGetUniformLocation(hShader, "texturemode");
@@ -218,10 +221,58 @@ FShader::~FShader()
 //
 //==========================================================================
 
+// [lens] shared by every shader that asks for dzview or dzscreen
+static GLuint lensTexture;
+static bool lensWanted;          // a shader used the screen copy since it was last taken
+static GLint lensView[4];
+
+// Called once a frame for the player's own view, after the world is drawn and before the weapon.
+void LensCapture()
+{
+	glGetIntegerv(GL_VIEWPORT, lensView);
+	if (!lensWanted) return;
+	lensWanted = false;
+	glActiveTexture(GL_TEXTURE7);
+	if (lensTexture == 0)
+	{
+		glGenTextures(1, &lensTexture);
+		glBindTexture(GL_TEXTURE_2D, lensTexture);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	}
+	glBindTexture(GL_TEXTURE_2D, lensTexture);
+	glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, lensView[0], lensView[1], lensView[2], lensView[3], 0);
+	glActiveTexture(GL_TEXTURE0);
+}
+
+void LensRelease()
+{
+	if (lensTexture) glDeleteTextures(1, &lensTexture);
+	lensTexture = 0;
+	lensWanted = false;
+}
+
 bool FShader::Bind(float Speed)
 {
 	GLRenderer->mShaderManager->SetActiveShader(this);
 	if (timer_index >=0 && Speed > 0.f) glUniform1f(timer_index, gl_frameMS*Speed/1000.f);
+	if (view_index >= 0)
+	{
+		// which way the player is looking (radians), and the shape of the screen
+		glUniform3f(view_index, float(viewangle >> 16) * 9.58738e-5f, float(viewpitch >> 16) * 9.58738e-5f,
+			lensView[3] > 0 ? float(lensView[2]) / lensView[3] : 1.f);
+	}
+	if (screen_index >= 0)
+	{
+		// the picture behind the weapon, on texture unit 7 (copied by LensCapture)
+		glActiveTexture(GL_TEXTURE7);
+		glBindTexture(GL_TEXTURE_2D, lensTexture);
+		glActiveTexture(GL_TEXTURE0);
+		glUniform1i(screen_index, 7);
+		lensWanted = true;
+	}
 	return true;
 }
 

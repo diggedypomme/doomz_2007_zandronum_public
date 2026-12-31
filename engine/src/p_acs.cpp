@@ -6389,11 +6389,17 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 			// flags: 1 only actors the activator can see, 2 sort nearest first, 4 give each result without a tid a unique one
 			NearActors.Clear();
 			if (activator == NULL || args[0] <= 0) return 0;
-			const int radius = args[0];
+			const int radius = MIN(args[0], 32767);
 			const int kinds = args[1];
 			const int lflags = args[2];
 			const double r2 = double(radius) * double(radius);
-			FBlockThingsIterator it(FBoundingBox(activator->x, activator->y, radius << FRACBITS));
+			// Limit the box to the map, in 64 bits: a large radius on a large map would wrap around.
+			const SQWORD reach = SQWORD(radius) << FRACBITS;
+			const SQWORD right = MIN<SQWORD>(bmaporgx + (SQWORD(bmapwidth) << MAPBLOCKSHIFT) - 1, FIXED_MAX);
+			const SQWORD top = MIN<SQWORD>(bmaporgy + (SQWORD(bmapheight) << MAPBLOCKSHIFT) - 1, FIXED_MAX);
+			FBlockThingsIterator it(FBoundingBox(
+				fixed_t(MAX<SQWORD>(activator->x - reach, bmaporgx)), fixed_t(MAX<SQWORD>(activator->y - reach, bmaporgy)),
+				fixed_t(MIN<SQWORD>(activator->x + reach, right)), fixed_t(MIN<SQWORD>(activator->y + reach, top))));
 			AActor *thing;
 			while ((thing = it.Next()) && NearActors.Size() < MAX_NEAR_SCAN)
 			{
@@ -6407,11 +6413,11 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				else if (thing->flags & MF_SHOOTABLE) k = 16;
 				else continue;
 				if (!(kinds & k)) continue;
-				const double dx = FIXED2DBL(thing->x - activator->x);
-				const double dy = FIXED2DBL(thing->y - activator->y);
+				const double dx = FIXED2DBL(thing->x) - FIXED2DBL(activator->x);
+				const double dy = FIXED2DBL(thing->y) - FIXED2DBL(activator->y);
 				if (dx*dx + dy*dy > r2) continue;
 				if ((lflags & 1) && !P_CheckSight(activator, thing, SF_IGNOREVISIBILITY)) continue;
-				if ((lflags & 4) && thing->tid == 0)
+				if ((lflags & 4) && thing->tid == 0 && !NETWORK_InClientMode())
 				{
 					int newtid = P_FindUniqueTID(0, 0);
 					if (newtid != 0)
@@ -6419,6 +6425,8 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 						thing->RemoveFromHash();
 						thing->tid = newtid;
 						thing->AddToHash();
+						if (NETWORK_GetState() == NETSTATE_SERVER)
+							SERVERCOMMANDS_SetThingTID(thing);
 					}
 				}
 				FNearActor na;

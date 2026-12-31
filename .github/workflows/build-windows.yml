@@ -22,7 +22,7 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
           set VP=%VCPKG_INSTALLATION_ROOT:\=/%/installed/x64-windows-static
-          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPENSSL_ROOT_DIR=%VP% -DOPENSSL_INCLUDE_DIR=%VP%/include -DLIB_EAY_RELEASE=%VP%/lib/libcrypto.lib -DSSL_EAY_RELEASE=%VP%/lib/libssl.lib -DZSTD_INCLUDE_DIR=%VP%/include -DZSTD_LIBRARY=%VP%/lib/zstd.lib || exit /b 1
+          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNO_SOUND=ON -DDZ_TESTTOOLS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPENSSL_ROOT_DIR=%VP% -DOPENSSL_INCLUDE_DIR=%VP%/include -DLIB_EAY_RELEASE=%VP%/lib/libcrypto.lib -DSSL_EAY_RELEASE=%VP%/lib/libssl.lib -DZSTD_INCLUDE_DIR=%VP%/include -DZSTD_LIBRARY=%VP%/lib/zstd.lib || exit /b 1
           cmake --build build --target zdoom pk3 skulltag_actors_pk3
       - name: Pack the result
         shell: cmd
