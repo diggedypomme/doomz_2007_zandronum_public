@@ -26,5 +26,6 @@ Everything after the imported Zandronum source, oldest first. `6bafa52` is the l
   - `dz_widepoint` and `vis_widen_game` are on by default and set by the server.
   - New CMake option `DZ_TESTTOOLS` (on by default): development tests and timed screenshots. The hosted builds turn it off.
 - 2026-12-31: Bots on maps too large for the pathfinding grid no longer crash the game (`astar.cpp`). They get no engine pathfinding there, so stock bots stand still; bots with their own movement script work. Also fixes a crash with `botdebug_showcosts` after the last bot leaves.
+- 2027-01-01: Reeds (`DZReed...` actors, `gl_sprite.cpp`) are drawn as flat pictures beyond `dz_reedcard` (2048) units and not at all beyond `dz_reedreach` (14000), so reed beds no longer slow the game down. Needs `dz_worldlod` and a pack with the reed pictures.
 
 From now on: one commit per feature, under `engine/`, with a message that says what it does, and a line added here.

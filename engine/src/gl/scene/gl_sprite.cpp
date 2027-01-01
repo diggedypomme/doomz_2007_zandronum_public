@@ -77,6 +77,9 @@ CVAR(Int, dz_roomdetail, 2, CVAR_ARCHIVE)		// 0 = full detail always, 1 = reduce
 CVAR(Float, dz_roomlod, 1024.f, CVAR_ARCHIVE)	// automatic: reduced version beyond this distance from the room footprint
 CVAR(Float, dz_roomcull, 0.f, CVAR_ARCHIVE)		// not drawn at all beyond this distance, 0 = never
 CVAR(Bool, dz_roomdoor, false, CVAR_ARCHIVE)	// not drawn when outside and the doorway cannot see in
+// [reeds] DZReed... actors: the model up close, a flat picture farther out, then nothing (needs dz_worldlod).
+CVAR(Float, dz_reedcard, 2048.f, CVAR_ARCHIVE)	// picture instead of the model beyond this distance, 0 = always the model
+CVAR(Float, dz_reedreach, 14000.f, CVAR_ARCHIVE)	// not drawn beyond this distance, 0 = no limit
 CVAR(Float, vis_spritedist, 0.f, CVAR_ARCHIVE)	// [visdiag]
 CVAR(Float, vis_spritefade, 0.f, CVAR_ARCHIVE)	// [drawdist01] fraction (0..1) of vis_spritedist over which actors fade out, 0 = hard cut
 
@@ -652,7 +655,21 @@ void GLSprite::Process(AActor* thing,sector_t * sector)
 	if (dz_worldlod)
 	{
 		const char *name = thing->GetClass()->TypeName.GetChars();
-		if (!strncmp(name, "DW", 2))
+		if (!strncmp(name, "DZReed", 6))
+		{
+			double dx = (double(thing->x)-viewx)/65536., dy = (double(thing->y)-viewy)/65536.;
+			double d = dx*dx + dy*dy, reach = dz_reedreach, flat = dz_reedcard;
+			if (reach > 0 && d > reach*reach) return;
+			card = flat > 0 && d > flat*flat && strncmp(sprites[spritenum].name, "PLAY", 4);	// older packs have no picture
+			if (card)
+			{
+				// Sink into the ground over the last quarter, so that the edge of the reeds does not pop.
+				double left = reach > 0 ? (reach - sqrt(d)) / (reach*.25) : 1.;
+				spritescaleX = 2*FRACUNIT;
+				spritescaleY = left < 1. ? fixed_t(2*FRACUNIT*left) : 2*FRACUNIT;
+			}
+		}
+		else if (!strncmp(name, "DW", 2))
 		{
 			double dx = (double(thing->x)-viewx)/65536., dy = (double(thing->y)-viewy)/65536.;
 			double d = dx*dx + dy*dy;
